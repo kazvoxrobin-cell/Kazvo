@@ -1,0 +1,103 @@
+// Same interface as engine.js, backed by the deployed contracts and the user's wallet.
+const STATUS = ['None', 'Open', 'Delivered', 'Refunded'];
+const n = Number;
+export async function loadConfig() {
+  const base = await (await fetch('/config.json')).json();
+  if (base.market) return base;
+  try { return { ...base, ...JSON.parse(localStorage.getItem('kazvo.config') || '{}') }; } catch { return base; }
+}
+async function injected(cfg) {
+  if (!window.ethereum) throw new Error('NO_WALLET');
+  const hex = '0x' + cfg.chainId.toString(16);
+  await window.ethereum.request({ method: 'eth_requestAccounts' });
+  try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
+  catch (e) {
+    if (e.code === 4001) throw e;
+    await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: cfg.name || 'Robinhood Chain', rpcUrls: [cfg.rpc], blockExplorerUrls: [cfg.explorer], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }] });
+  }
+  return window.ethereum;
+}
+// Privy first (works on phones and with email login); the browser wallet is the fallback if Privy cannot load.
+async function pickProvider(cfg) {
+  if (cfg.privyAppId) {
+    try { return (await (await import('/privy.js')).connect(cfg)).provider; }
+    catch (e) { if (!window.ethereum || /LOGIN_CLOSED|WRONG_NETWORK|rejected/i.test(String(e?.message))) throw e; console.warn('Privy unavailable, using browser wallet', e); }
+  }
+  return injected(cfg);
+}
+export async function connectWallet(cfg) {
+  const E = await import('/vendor/ethers.min.js');
+  const raw = await pickProvider(cfg);
+  const signer = await new E.BrowserProvider(raw).getSigner();
+  if (n((await signer.provider.getNetwork()).chainId) !== cfg.chainId) throw new Error('WRONG_NETWORK');
+  return { E, signer, me: await signer.getAddress() };
+}
+export async function createChain(cfg) {
+  const { E, signer, me } = await connectWallet(cfg);
+  const A = await (await fetch('/artifacts.json')).json();
+  const at = (name, addr) => new E.Contract(addr, A[name].abi, signer);
+  const usdg = at('TestUSDG', cfg.usdg), credit = at('KazvoCredit', cfg.credit), market = at('KazvoMarket', cfg.market),
+    vault = cfg.vault && at('KazvoVault', cfg.vault), strat = cfg.strategy && at('TestStrategy', cfg.strategy);
+  const go = async p => (await p).wait();
+  const spend = async (token, to, a) => { if (await token.allowance(me, to) < BigInt(a)) await go(token.approve(to, a)); };
+  const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
+  let accountId = 0;
+  async function findAccount() {
+    if (accountId) return;
+    for (const id of last(n(await market.accountCount()), 100)) if ((await market.getAccount(id)).owner === me) { accountId = id; return; }
+  }
+  return {
+    async state() {
+      await findAccount();
+      const [u, c, sc, cc, pos, y] = await Promise.all([usdg.balanceOf(me), credit.balanceOf(me), market.serviceCount(), market.callCount(), vault ? vault.positions(me) : { principal: 0 }, vault ? vault.claimable(me) : 0]);
+      const ids = last(n(sc), 50).reverse();
+      const services = (await Promise.all(ids.map(i => market.getService(i)))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
+        seller: s.seller === me ? 'you' : s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
+      const mineSvc = new Set(services.filter(s => s.seller === 'you').map(s => s.id));
+      const cids = last(n(cc), 25);
+      const calls = (await Promise.all(cids.map(i => market.getCall(i)))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated,
+        mine: !!accountId && n(x.accountId) === accountId, selling: mineSvc.has(n(x.serviceId)) })).filter(x => x.mine || x.selling);
+      let account = null;
+      if (accountId) {
+        const a = await market.getAccount(accountId), today = Math.floor(Date.now() / 864e5);
+        const ok = await Promise.all(ids.map(i => market.allowed(accountId, i)));
+        account = { id: accountId, name: a.name, agentKey: a.agentKey, balance: n(a.balance), perCall: n(a.perCall), dailyCap: n(a.dailyCap), spent: n(a.day) === today ? n(a.spent) : 0, paused: a.paused, allowlistOnly: a.allowlistOnly, allowed: ids.filter((_, i) => ok[i]) };
+      }
+      return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, account, principal: n(pos.principal), earned: n(y) };
+    },
+    async openAccount(name, key, per, day) { if (!E.isAddress(key)) throw new Error('BAD_KEY'); await go(market.openAccount(name, key, per, day)); await findAccount(); },
+    async setRules(r) { const a = await market.getAccount(accountId), v = k => k in r ? r[k] : a[k]; await go(market.setRules(accountId, v('agentKey'), v('perCall'), v('dailyCap'), v('paused'), v('allowlistOnly'))); },
+    async setAllowed(id, ok) { await go(market.setAllowed(accountId, id, ok)); },
+    async faucet() { await go(usdg.faucet()); },
+    async mint(a) { await spend(usdg, cfg.credit, a); await go(credit.mint(me, a)); },
+    async redeem(a) { await go(credit.redeem(me, a)); },
+    async fund(a) { await findAccount(); if (!accountId) throw new Error('NO_ACCOUNT'); await spend(credit, cfg.market, a); await go(market.fund(accountId, a)); },
+    async withdraw(a) { await go(market.withdraw(accountId, me, a)); },
+    async listService(name, url, price, win) { await go(market.listService(name, url, price, win)); },
+    // Pay into escrow, prove we are the buyer, then ask the seller for the answer.
+    async openCall(id, max, endpoint, body = '{}') {
+      await findAccount(); if (!accountId) throw new Error('NO_ACCOUNT');
+      const rc = await go(market.openCall(accountId, id, max, E.id(body)));
+      const ev = rc.logs.map(l => { try { return market.interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'CallOpened');
+      const callId = String(ev.args.callId);
+      if (!endpoint) return { callId };
+      const sig = await signer.signMessage(`Kazvo call ${callId} on ${cfg.chainId}:${cfg.market.toLowerCase()}`);
+      let url = endpoint;
+      try { const u = new URL(endpoint); if (['kazvo.vercel.app', 'kazvo.xyz', 'www.kazvo.xyz', location.hostname].includes(u.hostname)) url = u.pathname + u.search; } catch {}
+      let r;
+      try { r = await fetch(url, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Call-Id': callId, 'X-Call-Signature': sig } }); }
+      catch { throw new Error(`SELLER_DOWN #${callId}`); }
+      const text = await r.text();
+      if (!r.ok) { let why = ''; try { why = JSON.parse(text).error || ''; } catch {} throw new Error(`SELLER_DOWN #${callId}${why ? ' (' + why + ')' : ''}`); }
+      let result; try { result = JSON.parse(text); } catch { result = text; }
+      return { callId, result, tx: r.headers.get('X-Delivery-Tx') };
+    },
+    async deliver(id) { await go(market.deliver(id, E.id('manual delivery ' + id))); },
+    async refund(id) { await go(market.refund(id)); },
+    async rate(id, good) { await go(market.rate(id, good)); },
+    async deposit(a) { await spend(usdg, cfg.vault, a); await go(vault.deposit(a)); },
+    async exit(a) { await go(vault.withdraw(a, Math.floor(a * 0.995))); },
+    async simulateYield() { const a = Math.max(1, Math.floor(n((await vault.positions(me)).principal) / 100)); await spend(usdg, cfg.strategy, a); await go(strat.drip(a)); },
+    async claim() { await go(vault.claimYield(me)); }
+  };
+}

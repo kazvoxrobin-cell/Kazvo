@@ -1,0 +1,6 @@
+node_modules
+.env
+cache
+public/vendor
+public/artifacts.json
+public/privy.js

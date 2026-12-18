@@ -1,0 +1,84 @@
+// Privy login for Kazvo. Bundled at build time into /privy.js and loaded only when someone presses Connect.
+import React, { useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { PrivyProvider, usePrivy, useWallets, useModalStatus } from '@privy-io/react-auth';
+import { defineChain } from 'viem';
+
+let state = { ready: false, authenticated: false, wallets: [], login: null, open: false };
+const waiters = new Set();
+const notify = () => waiters.forEach(f => f());
+
+function Bridge() {
+  const { ready, authenticated, login } = usePrivy();
+  const { wallets, ready: walletsReady } = useWallets();
+  const { isOpen } = useModalStatus();
+  useEffect(() => { state = { ready: ready && walletsReady, authenticated, wallets, login, open: isOpen }; notify(); }, [ready, walletsReady, authenticated, wallets, login, isOpen]);
+  return null;
+}
+
+let mounted = null;
+function mount(cfg) {
+  if (mounted) return mounted;
+  const chain = defineChain({
+    id: cfg.chainId, name: cfg.name || 'Robinhood Chain',
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    rpcUrls: { default: { http: [cfg.rpc] } },
+    blockExplorers: { default: { name: 'Explorer', url: cfg.explorer } }
+  });
+  const el = document.createElement('div'); document.body.append(el);
+  createRoot(el).render(
+    <PrivyProvider appId={cfg.privyAppId} config={{
+      loginMethods: ['wallet', 'email'],
+      appearance: { theme: 'dark', accentColor: '#ffffff', walletChainType: 'ethereum-only', showWalletLoginFirst: true },
+      embeddedWallets: { ethereum: { createOnLogin: 'users-without-wallets' } },
+      defaultChain: chain, supportedChains: [chain]
+    }}><Bridge /></PrivyProvider>);
+  mounted = until(() => state.ready, 20000, 'Privy did not load. Check that this domain is allowed in the Privy dashboard.');
+  return mounted;
+}
+
+function until(test, ms, msg) {
+  return new Promise((res, rej) => {
+    const check = () => { if (test()) { waiters.delete(check); clearTimeout(t); res(); } };
+    const t = setTimeout(() => { waiters.delete(check); rej(new Error(msg)); }, ms);
+    waiters.add(check); check();
+  });
+}
+
+/** Opens the Privy login if needed and returns an EIP-1193 provider on the configured chain. */
+export async function connect(cfg) {
+  await mount(cfg);
+  if (!state.authenticated || !state.wallets.length) {
+    state.login();
+    let seenOpen = false;
+    await new Promise((res, rej) => {
+      const check = () => {
+        if (state.open) seenOpen = true;
+        if (state.authenticated && state.wallets.length) { waiters.delete(check); res(); }
+        else if (seenOpen && !state.open && !state.authenticated) {
+          // Give Privy a moment: the window can close just before the login is recorded.
+          setTimeout(() => { if (!state.open && !(state.authenticated && state.wallets.length)) { waiters.delete(check); rej(new Error('LOGIN_CLOSED')); } }, 2500);
+        }
+      };
+      waiters.add(check); check();
+    });
+  }
+  const w = state.wallets[0];
+  try { await w.switchChain(cfg.chainId); } catch (e) { console.warn('switchChain', e); }
+  const provider = await w.getEthereumProvider();
+  await ensureChain(provider, cfg);
+  return { provider, address: w.address, kind: w.walletClientType };
+}
+
+// Some wallets (MetaMask without Robinhood Chain saved) need the network added before they can switch.
+async function ensureChain(p, cfg) {
+  const hex = '0x' + cfg.chainId.toString(16);
+  if ((await p.request({ method: 'eth_chainId' })).toLowerCase() === hex) return;
+  try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
+  catch (e) {
+    if (e?.code === 4001) throw new Error('WRONG_NETWORK');
+    await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: cfg.name || 'Robinhood Chain', rpcUrls: [cfg.rpc], blockExplorerUrls: [cfg.explorer], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }] });
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }).catch(() => {});
+  }
+  if ((await p.request({ method: 'eth_chainId' })).toLowerCase() !== hex) throw new Error('WRONG_NETWORK');
+}

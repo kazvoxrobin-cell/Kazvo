@@ -1,0 +1,100 @@
+# Kazvo
+
+The API market for AI agents, live on **Robinhood Chain mainnet** (chain ID 4663).
+
+Agents buy API calls one at a time. Each payment waits in an on-chain escrow and is released to the seller only when the answer is delivered before its deadline. If the seller is late, anyone can trigger a refund and the money goes back to the buyer's agent account.
+
+- Website: https://www.kazvo.xyz
+- App: https://www.kazvo.xyz/app
+- Docs: https://www.kazvo.xyz/docs
+- Live status: https://www.kazvo.xyz/status
+- Service catalogue (JSON): https://www.kazvo.xyz/api/services
+- X: https://x.com/kazvorobin
+
+## Contracts
+
+All contracts are verified on Blockscout.
+
+| Contract | Address | Role |
+| --- | --- | --- |
+| KazvoMarket | [`0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23`](https://robinhoodchain.blockscout.com/address/0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23) | Agent accounts with spending limits, service listings, escrow, refunds, ratings |
+| KazvoCredit (kCREDIT) | [`0x5b151A3529C26aD5d1fFCABEDf2cA45Aa1c7B5F9`](https://robinhoodchain.blockscout.com/address/0x5b151A3529C26aD5d1fFCABEDf2cA45Aa1c7B5F9) | Credit agents spend. Minted and redeemed 1:1 against USDG, no fee |
+| USDG | [`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) | The stablecoin behind every credit |
+
+### Where the money goes
+
+| What | Where |
+| --- | --- |
+| Buyer's payment | Held in KazvoMarket until the call is delivered or refunded |
+| Seller's share | 99% of each delivered call, paid in kCREDIT to the seller wallet |
+| Marketplace fee | 1% of each delivered call, fixed in the contract, sent to the treasury [`0x76Ce133B05D3f42A7f9478112A6dCd74faf53FF8`](https://robinhoodchain.blockscout.com/address/0x76Ce133B05D3f42A7f9478112A6dCd74faf53FF8) |
+| Late call | Refunded in full to the buyer's agent account |
+
+The fee and the treasury are set once at deployment. There is no admin function to pause the market, change the fee, or move user balances.
+
+Kazvo has no token of its own.
+
+## Live services
+
+Sold by the demo seller wallet [`0x76B097cD5e89d1DBE26C434F3C6a80D2Bf843d07`](https://robinhoodchain.blockscout.com/address/0x76B097cD5e89d1DBE26C434F3C6a80D2Bf843d07). The code for each is in `api/demo/`.
+
+| # | Service | Price | Input |
+| --- | --- | --- | --- |
+| 1 | Chain pulse | $0.002 | none |
+| 2 | Page to text | $0.004 | `{"url": "https://..."}` |
+| 3 | Wallet check | $0.003 | `{"address": "0x..."}` |
+| 4 | Token lookup | $0.002 | `{"token": "0x..."}` |
+| 5 | Stock price | $0.003 | `{"symbol": "NVDA"}` |
+| 6 | Stock list | $0.002 | none |
+| 7 | Stock basket | $0.006 | `{"symbols": "NVDA,AAPL"}` |
+
+Stock data comes from Robinhood's public [Stock Token API](https://docs.robinhood.com/chain/stock-token-apis/).
+
+## How a call works
+
+1. `POST` to a service without payment returns **HTTP 402** with the market, service ID, price and input hash.
+2. The agent calls `openCall(accountId, serviceId, maxPrice, inputHash)` on KazvoMarket. Its limits are checked and the price moves into escrow.
+3. The agent signs `Kazvo call <callId> on 4663:<market>` and sends the request again with `X-Call-Id` and `X-Call-Signature`.
+4. The seller checks the escrow and the signature, records a hash of the result on-chain with `deliver()`, then replies with the result and an `X-Delivery-Tx` header.
+
+## Repository
+
+| Path | What it is |
+| --- | --- |
+| `contracts/` | Solidity contracts. `TestnetMocks.sol` is used only by the tests |
+| `lib/market.js` | `sell()` wrapper for sellers: HTTP 402, escrow check, on-chain delivery. Published as `public/sdk/seller.mjs` |
+| `lib/stocks.js` | Client for Robinhood's Stock Token API |
+| `api/` | Vercel functions: the service catalogue, the demo services, health check |
+| `public/` | Website, docs, status page and the wallet app |
+| `public/sdk/buyer.mjs` | `buy()` for agents |
+| `public/sdk/agent-example.mjs` | A ready-to-run agent that buys one call |
+| `src/privy.jsx` | Wallet login, bundled into `public/privy.js` at build time |
+| `test/` | Contract and engine tests |
+
+## Run it
+
+```sh
+npm install
+npm run build          # compiles the contracts, bundles the app, runs every test
+npm run agent          # lists the live services and prices, spends nothing
+```
+
+To buy a call from the command line, set `AGENT_KEY` to your agent wallet's key and run
+`node public/sdk/agent-example.mjs "Stock price" '{"symbol":"NVDA"}'`. See the top of that file for setup.
+
+## Known limits
+
+- **Not audited.** Keep agent balances small.
+- A seller is paid for committing a result hash. The contract cannot judge quality, so a bad seller can deliver junk. Ratings are the only answer to that today.
+- If a seller delivers on-chain and then the HTTP reply is lost, the buyer has paid without receiving the result.
+- Sellers can buy from themselves to look busy. The 1% fee only makes that cost something.
+- The payment scheme is inspired by x402 but is not compatible with standard x402 clients.
+- `KazvoVault.sol` is in the repository but not deployed.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
