@@ -29,7 +29,7 @@ export default async (req, res) => {
       // The explorer's index first: it has no block-range limit.
       let url = `https://robinhoodchain.blockscout.com/api/v2/addresses/${process.env.MARKET_ADDRESS}/logs`;
       for (let page = 0; page < 5 && url; page++) {
-        const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('blockscout ' + r.status);
+        const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; kazvo.xyz activity)' } }); if (!r.ok) throw new Error('blockscout ' + r.status);
         const j = await r.json();
         for (const l of j.items || []) put(l.topics, l.transaction_hash || l.tx_hash);
         const q = j.next_page_params; url = q ? url.split('?')[0] + '?' + new URLSearchParams(q) : null;

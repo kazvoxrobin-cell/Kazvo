@@ -78,6 +78,18 @@ async function liveList() {
   // Real receipts: each card shows the service's on-chain record and its latest call, with explorer links.
   const EXP = 'https://robinhoodchain.blockscout.com';
   const [list, act, raw] = await Promise.all([liveList(), fetch('/api/activity').then(r => r.json()).catch(() => null), fetch('/api/services').then(r => r.json()).catch(() => null)]);
+  // If the server could not read transaction hashes, ask the explorer from the browser.
+  if (act?.latest?.some(c => !c.tx?.opened)) try {
+    const { id } = await import('/vendor/ethers.min.js');
+    const EV = { [id('CallOpened(uint256,uint256,uint256,uint256,bytes32)')]: 'opened', [id('CallDelivered(uint256,bytes32,uint256,uint256)')]: 'delivered', [id('CallRefunded(uint256)')]: 'refunded' };
+    const byId = Object.fromEntries(act.latest.map(c => [c.id, c]));
+    let url = `${EXP}/api/v2/addresses/${act.market}/logs`;
+    for (let n = 0; n < 5 && url; n++) {
+      const j = await fetch(url).then(r => r.json());
+      for (const l of j.items || []) { const k = EV[l.topics?.[0]], c = k && l.topics[1] && byId[Number(BigInt(l.topics[1]))]; if (c) { c.tx ||= {}; c.tx[k] ||= l.transaction_hash; } }
+      url = j.next_page_params && !act.latest.every(c => c.tx.opened) ? url.split('?')[0] + '?' + new URLSearchParams(j.next_page_params) : null;
+    }
+  } catch (e) { console.warn('explorer logs', e.message); }
   const make = () => createDemo(undefined, list);
   const d = make(); const { services } = await d.state();
   const real = (raw?.services || []).filter(s => s.active).sort((a, b) => a.id - b.id);
