@@ -23,11 +23,26 @@ export default async (req, res) => {
     const calls = (await Promise.all(cids.map(i => m.getCall(i)))).map((c, k) => ({ id: cids[k], serviceId: Number(c.serviceId), service: name[Number(c.serviceId)] || 'Service ' + c.serviceId,
       price: String(c.price), openedAt: Number(c.openedAt), deliverBy: Number(c.deliverBy), status: STATUS[Number(c.status)], rated: c.rated, tx: {} }));
     // Transaction hashes, so every line can be checked on the explorer. Best effort: the rest still works without them.
+    const byId = Object.fromEntries(calls.map(c => [c.id, c]));
+    const put = (topics, hash) => { const k = EV[topics?.[0]]; const c = k && topics[1] && byId[Number(BigInt(topics[1]))]; if (c && !c.tx[k]) c.tx[k] = hash; };
     try {
-      const logs = await p.getLogs({ address: process.env.MARKET_ADDRESS, fromBlock: FROM_BLOCK, toBlock: 'latest', topics: [Object.keys(EV)] });
-      const byId = Object.fromEntries(calls.map(c => [c.id, c]));
-      for (const l of logs) { const c = byId[Number(BigInt(l.topics[1]))]; if (c) c.tx[EV[l.topics[0]]] = l.transactionHash; }
-    } catch (e) { console.warn('logs unavailable', e.shortMessage || e.message); }
+      // The explorer's index first: it has no block-range limit.
+      let url = `https://robinhoodchain.blockscout.com/api/v2/addresses/${process.env.MARKET_ADDRESS}/logs`;
+      for (let page = 0; page < 5 && url; page++) {
+        const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('blockscout ' + r.status);
+        const j = await r.json();
+        for (const l of j.items || []) put(l.topics, l.transaction_hash || l.tx_hash);
+        const q = j.next_page_params; url = q ? url.split('?')[0] + '?' + new URLSearchParams(q) : null;
+        if (calls.every(c => c.tx.opened)) break;
+      }
+    } catch (e) { console.warn('explorer logs unavailable', e.message); }
+    if (calls.some(c => !c.tx.opened)) try {
+      const to = await p.getBlockNumber();
+      for (let from = FROM_BLOCK, n = 0; from <= to && n < 12; from += 500000, n++) {
+        const logs = await p.getLogs({ address: process.env.MARKET_ADDRESS, fromBlock: from, toBlock: Math.min(to, from + 499999), topics: [Object.keys(EV)] });
+        for (const l of logs) put(l.topics, l.transactionHash);
+      }
+    } catch (e) { console.warn('rpc logs unavailable', e.shortMessage || e.message); }
     res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=60');
     res.json({ market: process.env.MARKET_ADDRESS, chainId: 4663, accounts: ac, services: sc, calls: cc, ...totals, latest: calls });
   } catch (e) { console.error(e); res.status(502).json({ error: 'rpc_failed' }); }
