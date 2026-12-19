@@ -131,5 +131,5 @@ export async function createLive(cfg) {
       return { mode: 'live', vault: false, me: '', usdg: 0, credit: 0, ...cached, account: null, principal: 0, earned: 0 };
     }
   };
-  return new Proxy(base, { get: (t, k) => k in t ? t[k] : async () => { throw new Error('CONNECT_FIRST'); } });
+  return new Proxy(base, { get: (t, k) => k in t || k === 'then' || typeof k === 'symbol' ? t[k] : async () => { throw new Error('CONNECT_FIRST'); } });
 }
