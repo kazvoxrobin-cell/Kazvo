@@ -1,0 +1,34 @@
+{
+  "name": "kazvo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "test": "node --test --test-force-exit test/engine.test.mjs test/contracts.test.mjs",
+    "build": "npm run compile && npm run bundle && npm test",
+    "agent": "node public/sdk/agent-example.mjs",
+    "bundle": "node scripts/bundle.mjs"
+  },
+  "dependencies": {
+    "ethers": "6.13.4",
+    "@privy-io/react-auth": "3.53.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "viem": "2.57.17"
+  },
+  "devDependencies": {
+    "hardhat": "2.22.19",
+    "solc": "0.8.28",
+    "esbuild": "0.25.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kazvoxrobin-cell/Kazvo"
+  },
+  "homepage": "https://www.kazvo.xyz"
+}

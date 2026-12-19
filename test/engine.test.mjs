@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDemo, usd } from '../public/engine.js';
+const total = s => s.usdg + s.credit + (s.account?.balance || 0) + s.principal;
+test('limits, refund and money conservation', async () => {
+  let t = 1e9; const d = createDemo(() => t);
+  await assert.rejects(d.openCall(1, usd(1)), /NO_ACCOUNT/);
+  await d.openAccount('scout', '0x1', usd(0.02), usd(0.03));
+  await d.mint(usd(10)); await d.fund(usd(5));
+  await assert.rejects(d.openCall(4, usd(1)), /OVER_CALL_CAP/);
+  await assert.rejects(d.openCall(6, usd(0.01)), /PRICE_MOVED/);
+  const c = await d.openCall(6, usd(1)); await d.openCall(3, usd(1));
+  await assert.rejects(d.openCall(5, usd(1)), /OVER_DAILY_CAP/);
+  await assert.rejects(d.refund(c), /TOO_EARLY/);
+  assert.equal(total(await d.state()), usd(1000) - usd(0.027));
+  t += 121; await assert.rejects(d.deliver(c), /TOO_LATE/);
+  await d.refund(c); await d.refund(2);
+  assert.equal(total(await d.state()), usd(1000));
+  t += 86400; await d.openCall(5, usd(1));
+  await d.setRules({ allowlistOnly: true }); await assert.rejects(d.openCall(1, usd(1)), /NOT_ALLOWED/);
+  await d.setAllowed(1, true); await d.openCall(1, usd(1));
+  await d.setRules({ paused: true }); await assert.rejects(d.openCall(1, usd(1)), /PAUSED/);
+});
+test('delivery fee, rating once, and yield', async () => {
+  const d = createDemo(); await d.openAccount('a', '0x1', usd(1), usd(1)); await d.mint(usd(1)); await d.fund(usd(1));
+  await d.listService('Mine', 'https://x', usd(0.5), 60);
+  const c = await d.openCall(7, usd(1)); assert.deepEqual(await d.deliver(c), { paid: usd(0.495), fee: usd(0.005) });
+  await d.rate(c, true); await assert.rejects(d.rate(c, false), /NOT_RATEABLE/);
+  await d.deposit(usd(100)); await assert.rejects(d.claim(), /NO_YIELD/); await d.simulateYield(); await d.claim();
+  assert.equal((await d.state()).credit, usd(1.495));
+});

@@ -1,0 +1,5 @@
+Contact: https://x.com/kazvorobin
+Policy: https://github.com/kazvoxrobin-cell/Kazvo/blob/main/SECURITY.md
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: en, id
+Canonical: https://www.kazvo.xyz/.well-known/security.txt
