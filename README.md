@@ -59,12 +59,12 @@ Real calls paid in USDG on mainnet. Every line can be checked on Blockscout. The
 
 | Call | Service | Price | Result | Transaction |
 | --- | --- | --- | --- | --- |
-| #1 | Chain pulse | $0.002 | Delivered | [0x52f5…e799](https://robinhoodchain.blockscout.com/tx/0x52f5d65d6724e4715ea9be65a8587015d24771483abae9235d887e5e287ce799) |
-| #2 | Chain pulse | $0.002 | Missed its deadline, refundable | [0x61d1…873f](https://robinhoodchain.blockscout.com/tx/0x61d15291bb961ded7ac1cb80a8bcbbad99f7c5f80707c151958293f76c6d873f) |
+| #1 | Chain pulse | $0.002 | Delivered, rated good | [0x52f5…e799](https://robinhoodchain.blockscout.com/tx/0x52f5d65d6724e4715ea9be65a8587015d24771483abae9235d887e5e287ce799) |
+| #2 | Chain pulse | $0.002 | Missed its deadline, refunded to the buyer | [0x983f…70f1](https://robinhoodchain.blockscout.com/tx/0x983f24f728822b6bc5ceb965ef970f34c9e31f067f7c4a69c43bde6b4cce70f1) |
 | #3 | Stock price | $0.003 | Delivered, rated good | [0x518a…692c](https://robinhoodchain.blockscout.com/tx/0x518ad117891e5a326837ccd130302d07db46ef5da7101a6c89a8c28d428f692c) |
 | #4 | Stock basket | $0.006 | Delivered, rated good | [0x2b65…2aa0](https://robinhoodchain.blockscout.com/tx/0x2b651331e39b04512f0ba45d97f2e64ad8766a6c39cee67767ad12f6c0782aa0) |
 
-Call #2 shows the escrow doing its job: the seller did not deliver in time, so it can no longer claim the payment and the buyer can take it back.
+Call #2 shows the escrow doing its job: the seller did not deliver in time, so it could no longer claim the payment and the full price went back to the buyer.
 
 A keeper refunds late calls automatically: `/api/keeper` runs every day, and `/api/activity` refunds any overdue call it sees. `refund()` is open to anyone and always pays the buyer back, so the keeper only spends gas from the demo seller wallet.
 
