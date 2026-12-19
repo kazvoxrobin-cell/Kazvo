@@ -103,19 +103,32 @@ export async function createChain(cfg) {
 }
 // Read-only view of the live market, used before a wallet is connected. Every action asks for a wallet.
 export async function createLive(cfg) {
-  const E = await import('/vendor/ethers.min.js');
-  const A = await (await fetch('/artifacts.json')).json();
-  const market = new E.Contract(cfg.market, A.KazvoMarket.abi, new E.JsonRpcProvider(cfg.rpc, cfg.chainId, { staticNetwork: true }));
-  const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
+  // Read-only view of the mainnet market. Data comes from this site's own API, which reads the contract;
+  // the browser talks to the chain directly only if that API is down.
+  const viaApi = async () => {
+    const [r, a] = await Promise.all([fetch('/api/services').then(x => { if (!x.ok) throw new Error('services ' + x.status); return x.json(); }), fetch('/api/activity').then(x => x.ok ? x.json() : null).catch(() => null)]);
+    const services = r.services.map(s => ({ id: s.id, name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active, seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: 0 })).sort((x, y) => x.id - y.id);
+    const calls = (a?.latest || []).map(c => ({ id: c.id, serviceId: c.serviceId, price: n(c.price), openedAt: c.openedAt, deliverBy: c.deliverBy, status: c.status, rated: c.rated, mine: false, selling: false, public: true, tx: c.tx }));
+    return { services, calls };
+  };
+  let rpc;
+  const viaRpc = async () => {
+    if (!rpc) { const E = await import('/vendor/ethers.min.js'); const A = await (await fetch('/artifacts.json')).json(); rpc = new E.Contract(cfg.market, A.KazvoMarket.abi, new E.JsonRpcProvider(cfg.rpc, cfg.chainId, { staticNetwork: true })); }
+    const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
+    const [sc, cc] = await Promise.all([rpc.serviceCount(), rpc.callCount()]);
+    const ids = last(n(sc), 50).reverse();
+    const services = (await Promise.all(ids.map(i => rpc.getService(i)))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
+      seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
+    const cids = last(n(cc), 25);
+    const calls = (await Promise.all(cids.map(i => rpc.getCall(i)))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated, mine: false, selling: false, public: true }));
+    return { services, calls };
+  };
+  const first = await viaApi().catch(() => null) || await viaRpc();
+  let cached = first, at = Date.now();
   const base = {
     async state() {
-      const [sc, cc] = await Promise.all([market.serviceCount(), market.callCount()]);
-      const ids = last(n(sc), 50).reverse();
-      const services = (await Promise.all(ids.map(i => market.getService(i)))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
-        seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
-      const cids = last(n(cc), 25);
-      const calls = (await Promise.all(cids.map(i => market.getCall(i)))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated, mine: false, selling: false, public: true }));
-      return { mode: 'live', vault: false, me: '', usdg: 0, credit: 0, services, calls, account: null, principal: 0, earned: 0 };
+      if (Date.now() - at > 15000) { cached = await viaApi().catch(() => viaRpc()).catch(() => cached); at = Date.now(); }
+      return { mode: 'live', vault: false, me: '', usdg: 0, credit: 0, ...cached, account: null, principal: 0, earned: 0 };
     }
   };
   return new Proxy(base, { get: (t, k) => k in t ? t[k] : async () => { throw new Error('CONNECT_FIRST'); } });
