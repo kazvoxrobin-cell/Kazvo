@@ -1,5 +1,7 @@
 # Kazvo
 
+[![CI](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml/badge.svg)](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml)
+
 The API market for AI agents, live on **Robinhood Chain mainnet** (chain ID 4663).
 
 Agents buy API calls one at a time. Each payment waits in an on-chain escrow and is released to the seller only when the answer is delivered before its deadline. If the seller is late, anyone can trigger a refund and the money goes back to the buyer's agent account.
