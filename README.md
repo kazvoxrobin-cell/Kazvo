@@ -50,6 +50,7 @@ Sold by the demo seller wallet [`0x76B097cD5e89d1DBE26C434F3C6a80D2Bf843d07`](ht
 | 5 | Stock price | $0.003 | `{"symbol": "NVDA"}` |
 | 6 | Stock list | $0.002 | none |
 | 7 | Stock basket | $0.006 | `{"symbols": "NVDA,AAPL"}` |
+| 8 | Pons token | $0.003 | `{"token": "0x..."}` |
 
 Stock data comes from Robinhood's public [Stock Token API](https://docs.robinhood.com/chain/stock-token-apis/).
 
@@ -88,6 +89,8 @@ The app at [/app](https://www.kazvo.xyz/app) opens on this live market in read-o
 | `public/` | Website, docs, status page and the wallet app |
 | `public/sdk/buyer.mjs` | `buy()` for agents |
 | `public/sdk/agent-example.mjs` | A ready-to-run agent that buys one call |
+| `public/sdk/kazvo-mcp.mjs` | MCP server: lets Claude, Cursor and other MCP agents list and buy services |
+| `examples/seller-vercel/` | One-click Vercel template for selling your own API (guide at [kazvo.xyz/sell](https://www.kazvo.xyz/sell)) |
 | `src/privy.jsx` | Wallet login, bundled into `public/privy.js` at build time |
 | `test/` | Contract and engine tests |
 

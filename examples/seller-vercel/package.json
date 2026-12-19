@@ -1,0 +1,8 @@
+{
+  "name": "kazvo-seller-template",
+  "private": true,
+  "type": "module",
+  "description": "Sell an API call on Kazvo, the API market for AI agents on Robinhood Chain",
+  "scripts": { "list": "node scripts/list.mjs" },
+  "dependencies": { "ethers": "^6.13.0" }
+}
