@@ -66,6 +66,8 @@ Real calls paid in USDG on mainnet. Every line can be checked on Blockscout. The
 
 Call #2 shows the escrow doing its job: the seller did not deliver in time, so it can no longer claim the payment and the buyer can take it back.
 
+A keeper refunds late calls automatically: `/api/keeper` runs every day, and `/api/activity` refunds any overdue call it sees. `refund()` is open to anyone and always pays the buyer back, so the keeper only spends gas from the demo seller wallet.
+
 The app at [/app](https://www.kazvo.xyz/app) opens on this live market in read-only mode. A play-money sandbox is still there for learning the flow, at `/app?sandbox=1`, and it is labeled as such.
 
 ## How a call works

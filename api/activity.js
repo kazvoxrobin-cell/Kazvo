@@ -1,5 +1,6 @@
 import { Contract, id } from 'ethers';
 import { provider } from '../lib/market.js';
+import { sweep } from '../lib/keeper.js';
 // Public record of what happened on the market: totals and the latest calls, read straight from the contract.
 const ABI = [
   'function callCount() view returns (uint256)',
@@ -11,7 +12,7 @@ const ABI = [
 const STATUS = ['None', 'Open', 'Delivered', 'Refunded'];
 const FROM_BLOCK = 141000000; // the market was deployed after this block
 const EV = { [id('CallOpened(uint256,uint256,uint256,uint256,bytes32)')]: 'opened', [id('CallDelivered(uint256,bytes32,uint256,uint256)')]: 'delivered', [id('CallRefunded(uint256)')]: 'refunded' };
-export default async (req, res) => {
+const handler = async (req, res) => {
   try {
     const p = provider(), m = new Contract(process.env.MARKET_ADDRESS, ABI, p);
     const [cc, ac, sc] = (await Promise.all([m.callCount(), m.accountCount(), m.serviceCount()])).map(Number);
@@ -20,6 +21,15 @@ export default async (req, res) => {
     const name = Object.fromEntries(sids.map((i, k) => [i, svcs[k].name]));
     const totals = svcs.reduce((t, s) => ({ delivered: t.delivered + Number(s.delivered), refunded: t.refunded + Number(s.refunded), volume: t.volume + Number(s.volume) }), { delivered: 0, refunded: 0, volume: 0 });
     const cids = Array.from({ length: Math.min(cc, 20) }, (_, i) => cc - i);
+    // A call past its deadline with no delivery gets refunded to the buyer right away, then we read again.
+    if (!req.query?.noKeep) {
+      const raw = await Promise.all(cids.map(i => m.getCall(i))), now = Date.now() / 1000;
+      const due = cids.filter((_, k) => Number(raw[k].status) === 1 && Number(raw[k].deliverBy) < now - 5);
+      if (due.length) {
+        const r = await Promise.race([sweep(due), new Promise(ok => setTimeout(() => ok(null), 15000))]).catch(() => null);
+        if (r?.refunded?.length) { req.query = { ...req.query, noKeep: '1' }; return handler(req, res); }
+      }
+    }
     const calls = (await Promise.all(cids.map(i => m.getCall(i)))).map((c, k) => ({ id: cids[k], serviceId: Number(c.serviceId), service: name[Number(c.serviceId)] || 'Service ' + c.serviceId,
       price: String(c.price), openedAt: Number(c.openedAt), deliverBy: Number(c.deliverBy), status: STATUS[Number(c.status)], rated: c.rated, tx: {} }));
     // Transaction hashes, so every line can be checked on the explorer. Best effort: the rest still works without them.
@@ -47,3 +57,4 @@ export default async (req, res) => {
     res.json({ market: process.env.MARKET_ADDRESS, chainId: 4663, accounts: ac, services: sc, calls: cc, ...totals, latest: calls });
   } catch (e) { console.error(e); res.status(502).json({ error: 'rpc_failed' }); }
 };
+export default handler;
