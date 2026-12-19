@@ -75,20 +75,33 @@ async function liveList() {
   } catch { return undefined; }
 }
 (async () => {
-  const list = await liveList(), make = () => createDemo(undefined, list);
-  const d = make(); await d.openAccount('scout', 'demo', usd(1), usd(100)); await d.mint(usd(100)); await d.fund(usd(100));
-  const { services } = await d.state(); let busy = false;
-  $('#slots').innerHTML = services.map(s => `<button class="card slot" data-id="${s.id}" aria-pressed="false"><i>A${s.id}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
-  $('#slots').onclick = async e => {
-    const b = e.target.closest('.slot'); if (!b || busy) return; busy = true;
+  // Real receipts: each card shows the service's on-chain record and its latest call, with explorer links.
+  const EXP = 'https://robinhoodchain.blockscout.com';
+  const [list, act, raw] = await Promise.all([liveList(), fetch('/api/activity').then(r => r.json()).catch(() => null), fetch('/api/services').then(r => r.json()).catch(() => null)]);
+  const make = () => createDemo(undefined, list);
+  const d = make(); const { services } = await d.state();
+  const real = (raw?.services || []).filter(s => s.active).sort((a, b) => a.id - b.id);
+  const ids = real.length === services.length ? real.map(s => s.id) : services.map(s => s.id);
+  const link = (tx, label) => tx ? `<a href="${EXP}/tx/${tx}" target="_blank" rel="noopener" style="color:inherit">${label}</a>` : label;
+  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
+  $('#slots').onclick = e => {
+    const b = e.target.closest('.slot'); if (!b) return;
     all('.slot').forEach(x => x.setAttribute('aria-pressed', x === b));
-    const s = services[b.dataset.id - 1], t = $('#tray'); t.innerHTML = '';
+    const k = +b.dataset.k, s = services[k], id = ids[k], r = real[k], t = $('#tray'); t.innerHTML = '';
     const line = (a, c) => t.insertAdjacentHTML('beforeend', `<div><span>${a}</span><span>${c}</span></div>`);
-    const id = await d.openCall(s.id, s.price);
-    line('Sample call ' + id, s.name); await wait(350); line('Held in escrow', f(s.price)); await wait(800);
-    const r = await d.deliver(id); line('Paid to seller', f(r.paid)); await wait(250); line('Marketplace fee', f(r.fee)); await wait(250);
-    t.insertAdjacentHTML('beforeend', '<p class="end">Delivered. In the app, the buyer can now rate this call.</p>'); busy = false;
+    const fee = Math.floor(s.price / 100);
+    line('A' + id + ' ' + s.name, f(s.price) + ' a call');
+    line('Seller gets', f(s.price - fee)); line('Marketplace fee', f(fee));
+    line('Delivered on-chain', r ? r.delivered + (r.refunded ? ', ' + r.refunded + ' refunded' : '') : 'n/a');
+    const c = act?.latest?.find(x => x.serviceId === id);
+    if (c) line('Latest call', link(c.tx.delivered || c.tx.opened, '#' + c.id + ' ' + c.status.toLowerCase()));
+    t.insertAdjacentHTML('beforeend', `<p class="end">Read from the market contract on Robinhood Chain. <a href="/app" style="color:inherit">Buy this call in the app</a>.</p>`);
   };
+  if (act && $('#activity')) {
+    const ago = s => { const m = Math.max(1, Math.round((Date.now() / 1000 - s) / 60)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+    $('#act-sum').textContent = `${act.calls} calls opened, ${act.delivered} delivered on time, ${act.refunded} refunded, ${f(act.volume)} paid through escrow. ${act.accounts} agent accounts.`;
+    $('#activity').innerHTML = act.latest.slice(0, 6).map(c => `<li><b>#${c.id}</b><span>${c.service}</span><span>${f(+c.price)}</span><em>${link(c.tx.delivered || c.tx.refunded || c.tx.opened, c.status)}</em><small>${ago(c.openedAt)}</small></li>`).join('') || '<li><span>No calls yet.</span></li>';
+  }
   const WHY = { OVER_CALL_CAP: 'Blocked, over the price per call', OVER_DAILY_CAP: 'Blocked, would pass the daily cap', PAUSED: 'Blocked, agent is paused' };
   let run = 0;
   const check = async () => {

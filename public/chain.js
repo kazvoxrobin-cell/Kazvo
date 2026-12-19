@@ -101,3 +101,22 @@ export async function createChain(cfg) {
     async claim() { await go(vault.claimYield(me)); }
   };
 }
+// Read-only view of the live market, used before a wallet is connected. Every action asks for a wallet.
+export async function createLive(cfg) {
+  const E = await import('/vendor/ethers.min.js');
+  const A = await (await fetch('/artifacts.json')).json();
+  const market = new E.Contract(cfg.market, A.KazvoMarket.abi, new E.JsonRpcProvider(cfg.rpc, cfg.chainId, { staticNetwork: true }));
+  const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
+  const base = {
+    async state() {
+      const [sc, cc] = await Promise.all([market.serviceCount(), market.callCount()]);
+      const ids = last(n(sc), 50).reverse();
+      const services = (await Promise.all(ids.map(i => market.getService(i)))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
+        seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
+      const cids = last(n(cc), 25);
+      const calls = (await Promise.all(cids.map(i => market.getCall(i)))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated, mine: false, selling: false, public: true }));
+      return { mode: 'live', vault: false, me: '', usdg: 0, credit: 0, services, calls, account: null, principal: 0, earned: 0 };
+    }
+  };
+  return new Proxy(base, { get: (t, k) => k in t ? t[k] : async () => { throw new Error('CONNECT_FIRST'); } });
+}

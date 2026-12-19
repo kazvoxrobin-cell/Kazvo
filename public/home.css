@@ -85,3 +85,7 @@ section{padding:56px 0 64px}.tight{padding-top:56px}
 @media(max-width:700px){#slots:has(>:nth-child(5):last-child){grid-template-columns:1fr 1fr}#slots:has(>:nth-child(5):last-child)>.slot,#slots:has(>:nth-child(5):last-child)>.slot:nth-child(n+4){grid-column:auto}#slots:has(>:nth-child(5):last-child)>.slot:nth-child(5){grid-column:1/-1}}
 /* seven live services: the last one takes the full row */
 #slots:has(>:nth-child(7):last-child)>.slot:nth-child(7){grid-column:1/-1}
+/* Latest on-chain calls under the market */
+.act{margin-top:18px;border:1px solid #2a2a2a;border-radius:22px;padding:22px 24px;background:#0c0c0c}.act header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.act h3{font-weight:500;font-size:1.15rem}.act header a{color:#c9c9c9;font-size:.92rem}.act #act-sum{margin:8px 0 12px;color:#a1a1a1;font-size:.98rem}
+.act ul{list-style:none;padding:0;margin:0}.act li{display:grid;grid-template-columns:52px 1fr 90px 110px 90px;gap:12px;align-items:center;padding:11px 0;border-top:1px solid #1e1e1e;font-size:.98rem}.act li b{font:400 .95rem var(--mono);color:#fff}.act li span:nth-child(3){font-family:var(--mono);color:#c9c9c9}.act li em{font-style:normal;color:#fff}.act li em a{color:#fff}.act li small{color:#7d7d7d;text-align:right}
+@media(max-width:700px){.act{padding:18px}.act li{grid-template-columns:40px 1fr auto;row-gap:2px}.act li span:nth-child(3){display:none}.act li small{grid-column:2/-1;text-align:left}}
