@@ -22,7 +22,9 @@ const reader = p => ({ token: new Contract(KAZVO, ERC20, p), stake: new Contract
 
 async function refresh() {
   const { token, stake } = reader(signer?.provider || read);
-  try { $('#total').textContent = fmt(await stake.totalStaked()); } catch { $('#total').textContent = 'n/a'; }
+  // Before a wallet is connected, the browser may not be allowed to call the RPC directly, so fall back to the site's API.
+  try { $('#total').textContent = fmt(await stake.totalStaked()); }
+  catch { try { const t = (await fetch('/api/services').then(r => r.json())).totalStaked; $('#total').textContent = t == null ? 'n/a' : fmt(BigInt(t)); } catch { $('#total').textContent = 'n/a'; } }
   if (!me) return;
   [bal, st] = await Promise.all([token.balanceOf(me), stake.stakes(me)]);
   $('#bal').textContent = fmt(bal); $('#staked').textContent = fmt(st.staked);

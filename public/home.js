@@ -65,12 +65,14 @@ function flow(v) {
 $('#seg').onclick = e => { const b = e.target.closest('button'); if (b) flow(b.dataset.v); };
 flow('ok');
 
+// Staked sellers first (most KAZVO at stake first), then by listing id. Both lists below must use this same order.
+const rank = (a, b) => (Number(!!b.staked) - Number(!!a.staked)) || (BigInt(b.sellerStake || 0) > BigInt(a.sellerStake || 0) ? 1 : BigInt(b.sellerStake || 0) < BigInt(a.sellerStake || 0) ? -1 : 0) || a.id - b.id;
 // The live market's services, so the samples match what agents can really buy. Falls back to examples offline.
 async function liveList() {
   try {
     const [r, c] = await Promise.all([fetch('/api/services').then(r => r.json()), fetch('/config.json').then(r => r.json())]);
     const about = u => { try { return c.services?.[new URL(u).pathname]?.about; } catch {} };
-    const l = r.services.filter(s => s.active).sort((a, b) => a.id - b.id).map(s => [s.name, about(s.endpoint) || 'Listed on Kazvo', s.price / 1e6]);
+    const l = r.services.filter(s => s.active).sort(rank).map(s => [s.name, about(s.endpoint) || 'Listed on Kazvo', s.price / 1e6]);
     return l.length ? l : undefined;
   } catch { return undefined; }
 }
@@ -92,7 +94,7 @@ async function liveList() {
   } catch (e) { console.warn('explorer logs', e.message); }
   const make = () => createDemo(undefined, list);
   const d = make(); const { services } = await d.state();
-  const real = (raw?.services || []).filter(s => s.active).sort((a, b) => a.id - b.id);
+  const real = (raw?.services || []).filter(s => s.active).sort(rank);
   const ids = real.length === services.length ? real.map(s => s.id) : services.map(s => s.id);
   const link = (tx, label) => tx ? `<a href="${EXP}/tx/${tx}" target="_blank" rel="noopener" style="color:inherit">${label}</a>` : label;
   const kz = v => { const n = Number(BigInt(v) / 10n ** 14n) / 1e4; return n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 4 : 0 }) + ' KAZVO'; };
