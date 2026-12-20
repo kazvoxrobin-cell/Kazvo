@@ -92,3 +92,6 @@ section{padding:56px 0 64px}.tight{padding-top:56px}
 /* eight live services: 3 + 3 + 2 wider; phones show 2 per row */
 #slots:has(>:nth-child(8):last-child){grid-template-columns:repeat(6,1fr)}#slots:has(>:nth-child(8):last-child)>.slot{grid-column:span 2}#slots:has(>:nth-child(8):last-child)>.slot:nth-child(n+7){grid-column:span 3}
 @media(max-width:700px){#slots:has(>:nth-child(8):last-child){grid-template-columns:1fr 1fr}#slots:has(>:nth-child(8):last-child)>.slot,#slots:has(>:nth-child(8):last-child)>.slot:nth-child(n+7){grid-column:auto}}
+/* nine live services: 3 x 3; phones show 2 per row and the last spans the row */
+#slots:has(>:nth-child(9):last-child){grid-template-columns:repeat(3,1fr)}
+@media(max-width:700px){#slots:has(>:nth-child(9):last-child){grid-template-columns:1fr 1fr}#slots:has(>:nth-child(9):last-child)>.slot:nth-child(9){grid-column:1/-1}}
