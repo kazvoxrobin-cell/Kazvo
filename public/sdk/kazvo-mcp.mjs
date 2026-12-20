@@ -12,8 +12,16 @@
 // Without it the server still lists services, but cannot buy. MAX_PRICE caps any single call, in 6 decimals
 // (10000 = $0.01). The contract also enforces the per-call and daily limits you set for the agent in the app.
 // Keep only a small balance on the agent. Never paste a private key into a website or a chat.
+//
+// Auto-refund: while this server runs, any call whose seller failed is refunded as soon as its deadline
+// passes, and every 10 minutes it also refunds overdue calls of this agent that were left open.
+// Set AUTO_REFUND=0 to turn this off. Refunds cost the agent wallet a little gas.
+//
+// Seller Stake: list_services shows each seller's KAZVO stake and lists staked sellers first. Set MIN_STAKE
+// (in whole KAZVO, for example "1000") and buy_call refuses sellers with less at stake, checked on-chain
+// before anything is spent.
 
-import { Contract, Wallet, JsonRpcProvider, id, formatUnits } from 'ethers';
+import { Contract, Wallet, JsonRpcProvider, id, formatUnits, parseUnits } from 'ethers';
 import { createInterface } from 'node:readline';
 
 // Trusted settings. Take these from Kazvo's docs, never from a seller's 402 reply.
@@ -21,8 +29,14 @@ const RPC = 'https://rpc.mainnet.chain.robinhood.com', CHAIN_ID = 4663;
 const MARKET = '0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23';
 const SITE = 'https://www.kazvo.xyz', EXPLORER = 'https://robinhoodchain.blockscout.com';
 const MAX_PRICE = BigInt(process.env.MAX_PRICE || 10000);
+const AUTO_REFUND = process.env.AUTO_REFUND !== '0';
+const STAKE = '0xEB8da2e09f22f090B9b215cc91189d959972Bfd9'; // KazvoStake, holds KAZVO (18 decimals)
+const MIN_STAKE = parseUnits(String(process.env.MIN_STAKE || '0'), 18);
+const kazvo = v => Number(formatUnits(v, 18)).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' KAZVO';
+const stakeRank = (a, b) => (Number(b.staked) - Number(a.staked)) || (BigInt(b.sellerStake || 0) > BigInt(a.sellerStake || 0) ? 1 : BigInt(b.sellerStake || 0) < BigInt(a.sellerStake || 0) ? -1 : 0) || a.id - b.id;
 const ABI = [
   'function accountCount() view returns (uint256)',
+  'function callCount() view returns (uint256)',
   'function getAccount(uint256) view returns (tuple(address owner,address agentKey,uint128 balance,uint128 perCall,uint128 dailyCap,uint128 spent,uint64 day,bool paused,bool allowlistOnly,string name))',
   'function getCall(uint256) view returns (tuple(uint256 accountId,uint256 serviceId,uint128 price,uint64 openedAt,uint64 deliverBy,uint8 status,bool rated,bytes32 inputHash,bytes32 resultHash))',
   'function openCall(uint256,uint256,uint128,bytes32) returns (uint256)',
@@ -43,7 +57,7 @@ async function catalogue() {
   const [r, c] = await Promise.all([fetch(`${SITE}/api/services`), fetch(`${SITE}/config.json`).catch(() => null)]);
   if (!r.ok) throw new Error('could not read the Kazvo service catalogue');
   const cfg = c && c.ok ? await c.json() : {};
-  return (await r.json()).services.filter(s => s.active).sort((a, b) => a.id - b.id).map(s => {
+  return (await r.json()).services.filter(s => s.active).sort(stakeRank).map(s => {
     let meta = {}; try { meta = cfg.services?.[new URL(s.endpoint).pathname] || {}; } catch {}
     return { ...s, about: meta.about || '', input: meta.input ? { [meta.input.key]: meta.input.placeholder } : {} };
   });
@@ -54,13 +68,57 @@ async function findAccount(market, me) {
   return null;
 }
 
+// ---- auto-refund ----
+const pending = new Map(); // callId -> timer
+// A quiet chain may not have mined a block for a while, so the latest block can lag behind real time.
+// The next block (the one holding our refund) is stamped with the current time, so use whichever is later.
+const nowSec = async () => Math.max(Math.floor(Date.now() / 1000), (await provider.getBlock('latest')).timestamp);
+async function tryRefund(market, callId) {
+  const c = await market.getCall(callId);
+  if (STATUS[Number(c.status)] !== 'Open') return STATUS[Number(c.status)];
+  if ((await nowSec()) <= Number(c.deliverBy)) return 'NotDue';
+  try { const rc = await (await market.refund(callId)).wait(); log(`refunded call ${callId}: ${EXPLORER}/tx/${rc.hash}`); return 'Refunded'; }
+  catch (e) { const s = STATUS[Number((await market.getCall(callId)).status)]; if (s !== 'Open') return s; throw e; }
+}
+async function scheduleRefund(market, callId, deliverBy) {
+  if (!AUTO_REFUND || pending.has(String(callId))) return false;
+  const chainNow = await nowSec();
+  const run = async (tries = 0) => {
+    try {
+      const out = await tryRefund(market, callId);
+      if (out === 'NotDue' && tries < 20) return void pending.set(String(callId), setTimeout(() => run(tries + 1), 15_000));
+    } catch (e) { log(`refund of call ${callId} failed: ${e.shortMessage || e.message}`); if (tries < 5) return void pending.set(String(callId), setTimeout(() => run(tries + 1), 60_000)); }
+    pending.delete(String(callId));
+  };
+  pending.set(String(callId), setTimeout(run, Math.max(0, (Number(deliverBy) + 2 - chainNow) * 1000)));
+  return true;
+}
+// Refund overdue open calls of this agent's account among the most recent calls on the market,
+// and watch the ones still inside their window.
+async function sweep() {
+  if (!AUTO_REFUND || !process.env.AGENT_KEY) return;
+  try {
+    const { wallet, market } = agent();
+    const acct = await findAccount(market, wallet.address);
+    if (!acct) return;
+    const n = Number(await market.callCount()), now = await nowSec();
+    for (let i = n; i >= 1 && i > n - 200; i--) {
+      if (pending.has(String(i))) continue;
+      const c = await market.getCall(i);
+      if (Number(c.accountId) !== acct.id || Number(c.status) !== 1) continue;
+      if (Number(c.deliverBy) < now) await tryRefund(market, i).catch(e => log(`refund of call ${i} failed: ${e.shortMessage || e.message}`));
+      else await scheduleRefund(market, i, c.deliverBy); // still in its window: refund it if the seller never delivers
+    }
+  } catch (e) { log(`refund sweep skipped: ${e.shortMessage || e.message}`); }
+}
+
 const tools = {
   list_services: {
-    description: 'List every live service on the Kazvo market with its price per call, what it returns, the input it expects and its delivery record. Spends nothing.',
-    inputSchema: { type: 'object', properties: {} },
-    async run() {
-      return (await catalogue()).map(s => ({ id: s.id, name: s.name, priceUsd: Number(formatUnits(BigInt(s.price), 6)), about: s.about, exampleInput: s.input,
-        delivered: Number(s.delivered), refunded: Number(s.refunded), endpoint: s.endpoint }));
+    description: 'List every live service on the Kazvo market with its price per call, what it returns, the input it expects, its delivery record and how much KAZVO its seller has staked. Staked sellers come first. Spends nothing.',
+    inputSchema: { type: 'object', properties: { staked_only: { type: 'boolean', description: 'Only list services whose seller has KAZVO staked' } } },
+    async run({ staked_only } = {}) {
+      return (await catalogue()).filter(s => !staked_only || s.staked).map(s => ({ id: s.id, name: s.name, priceUsd: Number(formatUnits(BigInt(s.price), 6)), about: s.about, exampleInput: s.input,
+        delivered: Number(s.delivered), refunded: Number(s.refunded), sellerStake: s.sellerStake == null ? 'unknown' : kazvo(BigInt(s.sellerStake)), staked: !!s.staked, endpoint: s.endpoint }));
     }
   },
   account_status: {
@@ -72,7 +130,8 @@ const tools = {
       if (!a) return { agentWallet: wallet.address, account: null, next: `Create an agent in ${SITE}/app with ${wallet.address} as its key, then fund it with credits.` };
       const today = Math.floor(Date.now() / 864e5);
       return { agentWallet: wallet.address, account: a.id, name: a.name, balanceUsd: usd(a.balance), perCallLimitUsd: usd(a.perCall), dailyCapUsd: usd(a.dailyCap),
-        spentTodayUsd: usd(Number(a.day) === today ? a.spent : 0n), paused: a.paused, gasEth: formatUnits(await provider.getBalance(wallet.address), 18), maxPriceUsd: usd(MAX_PRICE) };
+        spentTodayUsd: usd(Number(a.day) === today ? a.spent : 0n), paused: a.paused, gasEth: formatUnits(await provider.getBalance(wallet.address), 18), maxPriceUsd: usd(MAX_PRICE),
+        minSellerStake: MIN_STAKE > 0n ? kazvo(MIN_STAKE) : 'off', autoRefund: AUTO_REFUND };
     }
   },
   buy_call: {
@@ -87,6 +146,10 @@ const tools = {
       if (!svc) throw new Error(`no live service "${service}". Live: ${list.map(s => s.name).join(', ')}`);
       const price = BigInt(svc.price);
       if (price > MAX_PRICE) throw new Error(`${svc.name} costs ${usd(price)}, above MAX_PRICE ${usd(MAX_PRICE)}`);
+      if (MIN_STAKE > 0n) { // read from the chain itself, not from the website
+        const has = await new Contract(STAKE, ['function stakeOf(address) view returns (uint256)'], provider).stakeOf(svc.seller);
+        if (has < MIN_STAKE) throw new Error(`${svc.name}'s seller has ${kazvo(has)} staked, below MIN_STAKE ${kazvo(MIN_STAKE)}. Nothing was spent.`);
+      }
       const acct = await findAccount(market, wallet.address);
       if (!acct) throw new Error(`no agent account uses ${wallet.address} as its key. Create one in ${SITE}/app first.`);
       if (acct.balance < price) throw new Error(`agent balance ${usd(acct.balance)} is below the price ${usd(price)}. Fund it in the app.`);
@@ -95,12 +158,18 @@ const tools = {
       const rc = await (await market.openCall(acct.id, svc.id, price, id(body))).wait();
       const callId = rc.logs.map(l => { try { return market.interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'CallOpened').args.callId;
       const sig = await wallet.signMessage(`Kazvo call ${callId} on ${CHAIN_ID}:${MARKET.toLowerCase()}`);
-      const r = await fetch(svc.endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Call-Id': String(callId), 'X-Call-Signature': sig } });
-      const text = await r.text();
-      if (!r.ok) {
+      let r, text, problem;
+      try {
+        r = await fetch(svc.endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Call-Id': String(callId), 'X-Call-Signature': sig } });
+        text = await r.text();
+        if (!r.ok) problem = `${r.status} ${text}`;
+      } catch (e) { problem = `no reply: ${e.message}`; }
+      if (problem) {
         const c = await market.getCall(callId);
-        return { callId: Number(callId), paid: false, sellerReply: `${r.status} ${text}`, refundableAfter: new Date(Number(c.deliverBy) * 1000).toISOString(),
-          next: `Nothing was paid out. After the time above, call refund_call with call_id ${callId}.`, openTx: `${EXPLORER}/tx/${rc.hash}` };
+        const auto = await scheduleRefund(market, callId, c.deliverBy);
+        return { callId: Number(callId), paid: false, sellerReply: problem, refundableAfter: new Date((Number(c.deliverBy) + 1) * 1000).toISOString(),
+          next: auto ? 'Nothing was paid out. This server will refund it automatically once the deadline passes, as long as it keeps running.'
+            : `Nothing was paid out. After the time above, call refund_call with call_id ${callId}.`, openTx: `${EXPLORER}/tx/${rc.hash}` };
       }
       let result; try { result = JSON.parse(text); } catch { result = text; }
       const tx = r.headers.get('x-delivery-tx');
@@ -114,7 +183,7 @@ const tools = {
       const { market } = agent();
       const c = await market.getCall(call_id);
       if (STATUS[Number(c.status)] !== 'Open') return { callId: call_id, status: STATUS[Number(c.status)], note: 'only open calls can be refunded' };
-      if (Date.now() / 1000 <= Number(c.deliverBy)) return { callId: call_id, status: 'Open', refundableAfter: new Date(Number(c.deliverBy) * 1000).toISOString() };
+      if ((await nowSec()) <= Number(c.deliverBy)) return { callId: call_id, status: 'Open', refundableAfter: new Date(Number(c.deliverBy) * 1000).toISOString() };
       const rc = await (await market.refund(call_id)).wait();
       return { callId: call_id, status: 'Refunded', tx: `${EXPLORER}/tx/${rc.hash}` };
     }
@@ -143,3 +212,4 @@ async function handle(msg) {
 }
 createInterface({ input: process.stdin }).on('line', line => { if (!line.trim()) return; let m; try { m = JSON.parse(line); } catch { return; } handle(m); });
 log('ready');
+if (AUTO_REFUND && process.env.AGENT_KEY) { setTimeout(sweep, 5_000); setInterval(sweep, 10 * 60_000).unref(); }

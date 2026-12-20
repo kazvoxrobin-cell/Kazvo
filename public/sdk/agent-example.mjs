@@ -73,12 +73,23 @@ async function buy(name, input) {
   console.log(`Call #${callId} opened, payment held in escrow: ${EXPLORER}/tx/${rc.hash}`);
 
   const sig = await wallet.signMessage(`Kazvo call ${callId} on ${CHAIN_ID}:${MARKET.toLowerCase()}`);
-  const r = await fetch(svc.endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Call-Id': String(callId), 'X-Call-Signature': sig } });
-  const text = await r.text();
-  if (!r.ok) {
+  let r, text, problem;
+  try {
+    r = await fetch(svc.endpoint, { method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Call-Id': String(callId), 'X-Call-Signature': sig } });
+    text = await r.text();
+    if (!r.ok) problem = `the seller answered ${r.status}: ${text}`;
+  } catch (e) { problem = `the seller did not answer: ${e.message}`; }
+  if (problem) {
     const c = await market.getCall(callId);
-    const at = new Date(Number(c.deliverBy) * 1000).toLocaleTimeString();
-    throw new Error(`the seller answered ${r.status}: ${text}\nNothing was paid out. After ${at} run: node agent-example.mjs refund ${callId}`);
+    const wait = (Number(c.deliverBy) + 2) * 1000 - Date.now();
+    if (Number(c.status) === 1 && wait <= 5 * 60_000) {
+      console.error(`${problem}\nNothing was paid out. Waiting ${Math.max(0, Math.ceil(wait / 1000))}s for the deadline, then refunding...`);
+      await new Promise(res => setTimeout(res, Math.max(0, wait)));
+      await refund(callId);
+      process.exit(1);
+    }
+    const at = new Date((Number(c.deliverBy) + 1) * 1000).toLocaleTimeString();
+    throw new Error(`${problem}\nNothing was paid out. After ${at} run: node agent-example.mjs refund ${callId}`);
   }
   const tx = r.headers.get('x-delivery-tx');
   console.log(`Answered. Delivery recorded on-chain${tx ? `: ${EXPLORER}/tx/${tx}` : ''}\n`);
