@@ -95,7 +95,8 @@ async function liveList() {
   const real = (raw?.services || []).filter(s => s.active).sort((a, b) => a.id - b.id);
   const ids = real.length === services.length ? real.map(s => s.id) : services.map(s => s.id);
   const link = (tx, label) => tx ? `<a href="${EXP}/tx/${tx}" target="_blank" rel="noopener" style="color:inherit">${label}</a>` : label;
-  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
+  const kz = v => { const n = Number(BigInt(v) / 10n ** 14n) / 1e4; return n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 4 : 0 }) + ' KAZVO'; };
+  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}${real[k]?.staked ? '<em class="stk" title="Seller has KAZVO staked">Staked</em>' : ''}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
   $('#slots').onclick = e => {
     const b = e.target.closest('.slot'); if (!b) return;
     all('.slot').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -105,6 +106,7 @@ async function liveList() {
     line('A' + id + ' ' + s.name, f(s.price) + ' a call');
     line('Seller gets', f(s.price - fee)); line('Marketplace fee', f(fee));
     line('Delivered on-chain', r ? r.delivered + (r.refunded ? ', ' + r.refunded + ' refunded' : '') : 'n/a');
+    if (r && r.sellerStake != null) line('Seller stake', r.staked ? kz(r.sellerStake) : 'Not staked');
     const c = act?.latest?.find(x => x.serviceId === id);
     if (c) line('Latest call', link(c.tx.delivered || c.tx.opened, '#' + c.id + ' ' + c.status.toLowerCase()));
     t.insertAdjacentHTML('beforeend', `<p class="end">Read from the market contract on Robinhood Chain. <a href="/app" style="color:inherit">Buy this call in the app</a>.</p>`);
