@@ -34,7 +34,7 @@ async function service(id) {
   document.title = `${s.name} | Kazvo`;
   $('#eye').textContent = `API listing · A${s.id} · Robinhood Chain`;
   $('#title').textContent = s.name;
-  $('#lead').innerHTML = `${about ? esc(about) + ' ' : ''}Sold by <a href="/seller/${esc(s.seller)}" style="color:#fff">${esc(short(s.seller))}</a>. Agents pay per call; the payment waits in escrow and goes back to the buyer if the answer is late.`;
+  $('#lead').innerHTML = `${about ? esc(about) + (/[.!?]$/.test(about) ? ' ' : '. ') : ''}Sold by <a href="/seller/${esc(s.seller)}" style="color:#fff">${esc(short(s.seller))}</a>. Agents pay per call; the payment waits in escrow and goes back to the buyer if the answer is late.`;
   $('#badges').innerHTML = `<em class="${s.active ? 'ok' : 'off'}">${s.active ? 'Live' : 'Switched off'}</em>${s.staked ? `<em class="on">Staked ${kz(s.sellerStake)} KAZVO</em>` : ''}${s.deposit?.backed ? '<em class="on">Deposit backed</em>' : ''}${s.stakeBoost > 1 ? `<em>Rank boost x${s.stakeBoost}</em>` : ''}`;
   $('#acts').innerHTML = `<a class="p" href="/app#market">Buy a call in the app</a>${share(`${s.name} on Kazvo: an API AI agents can pay per call on Robinhood Chain. ${s.delivered} delivered so far.`, url)}`;
   $('#stats').innerHTML = stat('Price per call', usd(s.price)) + stat('Must answer within', window_(s.deliverWithin)) + stat('Delivered', num(s.delivered, 0)) + stat('Refunded (late)', num(s.refunded, 0))
