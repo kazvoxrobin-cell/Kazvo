@@ -63,6 +63,24 @@
   bar.appendChild(nav);
   if (own) { own.classList.add('cta'); nav.querySelector('.menu').before(own); }
 
+  // Disconnect: shown next to the wallet button once a wallet is connected. The site forgets the wallet
+  // (no auto-connect on the next visit, holder signatures cleared) and asks the wallet to drop this site's
+  // permission where it supports that. Connecting again undoes it.
+  if (own) {
+    const off = document.createElement('button');
+    off.type = 'button'; off.className = 'wout'; off.hidden = true; off.title = 'Disconnect wallet'; off.setAttribute('aria-label', 'Disconnect wallet');
+    off.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
+    own.after(off);
+    const sync = () => { off.hidden = !/^0x[0-9a-fA-F]{2,}…/.test(own.textContent.trim()); };
+    new MutationObserver(sync).observe(own, { childList: true, characterData: true, subtree: true }); sync();
+    off.addEventListener('click', async () => {
+      try { localStorage.setItem('kazvo-wallet-off', '1'); } catch {}
+      try { Object.keys(sessionStorage).filter(k => k.startsWith('kazvo-holder:')).forEach(k => sessionStorage.removeItem(k)); } catch {}
+      try { await window.ethereum?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }); } catch {}
+      location.reload();
+    });
+  }
+
   // Dropdowns: hover on mouse, click on touch and keyboard
   const dds = [...nav.querySelectorAll('.dd')];
   let timer;

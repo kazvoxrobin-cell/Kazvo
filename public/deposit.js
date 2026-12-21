@@ -23,6 +23,13 @@ const txLink = (h, label) => `<a href="${CHAIN.explorer}/tx/${h}" target="_blank
 const why = e => { const m = String(e?.shortMessage || e?.info?.error?.message || e?.message || e); if (e?.code === 'ACTION_REJECTED' || /rejected|denied/i.test(m)) return 'You cancelled it in your wallet.'; const k = Object.keys(ERR).find(k => m.includes(k)); return k ? ERR[k] : m.slice(0, 160); };
 
 const read = new JsonRpcProvider(CHAIN.rpc, CHAIN.id, { staticNetwork: true });
+// Reads go straight to the chain's RPC (fast); if the browser cannot reach it in 4 s, through the wallet instead.
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const fast = async f => { try { return await within(f(read), 4000); } catch (e) { if (!signer) throw e; return f(signer.provider); } };
+// Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const walletOn = () => { try { localStorage.removeItem('kazvo-wallet-off'); } catch {} };
+
 let me = null, signer = null, bal = 0n, busy = false;
 let rules = { amount: null, ret: 25, refunds: 3, lock: 90 * 86400 };
 
@@ -44,19 +51,17 @@ async function loadRules() {
 
 async function refresh() {
   if (!me) return;
-  const p = signer.provider, dep = new Contract(DEPOSIT, DEP, p);
-  bal = await new Contract(KAZVO, ERC20, p).balanceOf(me);
-  $('#bal').textContent = fmt(bal);
-  const s = await fetch('/api/services').then(r => r.json()).catch(() => ({ services: [] }));
+  const [b, s] = await Promise.all([fast(p => new Contract(KAZVO, ERC20, p).balanceOf(me)), fetch('/api/services').then(r => r.json()).catch(() => ({ services: [] }))]);
+  bal = b; $('#bal').textContent = fmt(bal);
   const mine = (s.services || []).filter(x => x.seller.toLowerCase() === me.toLowerCase()).sort((a, b) => a.id - b.id);
   $('#cnt').textContent = mine.length || 'none from this wallet';
   if (!mine.length) { $('#lst').innerHTML = '<li class="s">This wallet has no listings on the Kazvo Market. List a service in the <a href="/app#sell" style="color:#fff">app</a> first.</li>'; $('#backed').textContent = '0'; return; }
   const rows = await Promise.all(mine.map(async x => {
-    const [st, d] = await Promise.all([dep.status(x.id), dep.deposits(x.id)]);
+    const [st, d] = await fast(p => { const dep = new Contract(DEPOSIT, DEP, p); return Promise.all([dep.status(x.id), dep.deposits(x.id)]); });
     return { x, st, d };
   }));
   $('#backed').textContent = rows.filter(r => r.st.active && !r.st.burnable).length + ' of ' + rows.length;
-  const now = Math.max(Date.now() / 1000, await p.getBlock('latest').then(b => b.timestamp).catch(() => 0));
+  const now = Math.max(Date.now() / 1000, await fast(p => p.getBlock('latest')).then(b => b.timestamp).catch(() => 0));
   $('#lst').innerHTML = rows.map(({ x, st, d }) => {
     const id = x.id; let s, act;
     if (!st.active) {
@@ -89,12 +94,16 @@ async function connect() {
   if (!eth) { log('No wallet found. Open this page in a browser with MetaMask or Rabby, or in your wallet app\'s browser.'); return; }
   try {
     const [a] = await eth.request({ method: 'eth_requestAccounts' });
-    await toChain(eth);
-    signer = await new BrowserProvider(eth, CHAIN.id).getSigner(); me = getAddress(a);
+    walletOn(); me = getAddress(a);
     $('#who').textContent = 'Connected ' + short(me); $('#connect').textContent = short(me);
+    await toChain(eth);
+    signer = await new BrowserProvider(eth, CHAIN.id).getSigner();
     eth.on?.('accountsChanged', () => location.reload()); eth.on?.('chainChanged', () => location.reload());
     await refresh();
-  } catch (e) { log('Could not connect: ' + why(e)); }
+  } catch (e) {
+    log('Could not connect: ' + why(e));
+    if (!signer) { me = null; $('#who').textContent = 'Not connected'; $('#connect').textContent = 'Connect wallet'; }
+  }
 }
 
 async function run(label, steps) {
@@ -133,4 +142,4 @@ $('#lst').addEventListener('click', async e => {
 });
 $('#connect').onclick = () => me ? refresh() : connect();
 loadRules();
-if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length && connect()).catch(() => {});
+if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length && connect()).catch(() => {});

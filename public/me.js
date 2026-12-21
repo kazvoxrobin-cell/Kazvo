@@ -1,5 +1,9 @@
 // My KAZVO: one wallet's tier, quota, stake, votes, and (signed) API key status, lookup history and holder proofs.
 const $ = s => document.querySelector(s);
+// Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const walletOn = () => { try { localStorage.removeItem('kazvo-wallet-off'); } catch {} };
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = x => Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
@@ -42,7 +46,7 @@ async function load() {
 
 async function connect() {
   if (!window.ethereum) return say('No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', true);
-  try { const [a] = await window.ethereum.request({ method: 'eth_requestAccounts' }); me = a; $('#connect').textContent = short(a); sig = sessionStorage.getItem(sigKey(a)); await load(); }
+  try { const [a] = await window.ethereum.request({ method: 'eth_requestAccounts' }); walletOn(); me = a; $('#connect').textContent = short(a); sig = sessionStorage.getItem(sigKey(a)); await load(); }
   catch { say('You cancelled the connection.', true); }
 }
 async function sign() {
@@ -68,5 +72,5 @@ $('#connect').addEventListener('click', connect);
 $('#sign').addEventListener('click', sign);
 $('#mkproof').addEventListener('click', proof);
 $('#copyproof').addEventListener('click', () => navigator.clipboard?.writeText($('#proofout').textContent).then(() => { $('#copyproof').textContent = 'Copied'; setTimeout(() => { $('#copyproof').textContent = 'Copy proof'; }, 1500); }));
-if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : buttons()).catch(buttons); else buttons();
+if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : buttons()).catch(buttons); else buttons();
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = me ? sessionStorage.getItem(sigKey(me)) : null; $('#connect').textContent = me ? short(me) : 'Connect wallet'; load(); });

@@ -1,6 +1,10 @@
 // KAZVO holder access: tiers by KAZVO held (wallet + staked), sign one message a day to use the free
 // Pons services here, or sign once for an API key that bots and the MCP server can use.
 const $ = s => document.querySelector(s);
+// Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const walletOn = () => { try { localStorage.removeItem('kazvo-wallet-off'); } catch {} };
+
 const num = x => Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -51,7 +55,7 @@ async function connect() {
   if (!eth) { say('No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', true); return; }
   try {
     const [a] = await eth.request({ method: 'eth_requestAccounts' });
-    me = a; $('#who').textContent = short(a); $('#connect').textContent = short(a); await load();
+    walletOn(); me = a; $('#who').textContent = short(a); $('#connect').textContent = short(a); await load();
   } catch { say('You cancelled the connection.', true); }
 }
 
@@ -123,5 +127,5 @@ $('#run-more').addEventListener('click', () => {
   call(id, f ? { [f[0]]: v } : {});
 });
 $('#run-launches').addEventListener('click', () => call('pons-launches', { type: $('#ltype').value, limit: Number($('#limit').value) }));
-if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : load()).catch(load); else load();
+if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : load()).catch(load); else load();
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = null; info = null; $('#keybox').hidden = true; if (me) { $('#who').textContent = short(me); $('#connect').textContent = short(me); } load(); });

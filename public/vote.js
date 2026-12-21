@@ -1,5 +1,9 @@
 // Holder voting: read the polls from /api/vote, sign a choice with the connected wallet, post it back.
 const $ = s => document.querySelector(s);
+// Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const walletOn = () => { try { localStorage.removeItem('kazvo-wallet-off'); } catch {} };
+
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = x => Number(x).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
@@ -42,9 +46,9 @@ async function vote(poll, choice) {
 async function connect() {
   const eth = window.ethereum;
   if (!eth) { note = Object.fromEntries((data?.polls || []).map(p => [p.id, { t: 'No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', bad: true }])); return draw(); }
-  try { const [a] = await eth.request({ method: 'eth_requestAccounts' }); me = a; $('#connect').textContent = short(a); await load(); } catch {}
+  try { const [a] = await eth.request({ method: 'eth_requestAccounts' }); walletOn(); me = a; $('#connect').textContent = short(a); await load(); } catch {}
 }
 
 $('#connect').addEventListener('click', connect);
-if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => { if (a?.length) { me = a[0]; $('#connect').textContent = short(me); } return load(); }).catch(load); else load();
+if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => { if (a?.length) { me = a[0]; $('#connect').textContent = short(me); } return load(); }).catch(load); else load();
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; $('#connect').textContent = me ? short(me) : 'Connect wallet'; load(); });

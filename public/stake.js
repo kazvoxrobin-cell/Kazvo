@@ -19,18 +19,24 @@ const why = e => { const m = String(e?.shortMessage || e?.info?.error?.message |
 
 const read = new JsonRpcProvider(CHAIN.rpc, CHAIN.id, { staticNetwork: true });
 const reader = p => ({ token: new Contract(KAZVO, ERC20, p), stake: new Contract(STAKE, STK, p) });
+// Reads go straight to the chain's RPC (fast); if the browser cannot reach it in 4 s, through the wallet instead.
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const fast = async f => { try { return await within(f(read), 4000); } catch (e) { if (!signer) throw e; return f(signer.provider); } };
+// Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const walletOn = () => { try { localStorage.removeItem('kazvo-wallet-off'); } catch {} };
+
 
 async function refresh() {
-  const { token, stake } = reader(signer?.provider || read);
   // Before a wallet is connected, the browser may not be allowed to call the RPC directly, so fall back to the site's API.
-  try { $('#total').textContent = fmt(await stake.totalStaked()); }
+  try { $('#total').textContent = fmt(await fast(p => reader(p).stake.totalStaked())); }
   catch { try { const t = (await fetch('/api/services').then(r => r.json())).totalStaked; $('#total').textContent = t == null ? 'n/a' : fmt(BigInt(t)); } catch { $('#total').textContent = 'n/a'; } }
   if (!me) return;
-  [bal, st] = await Promise.all([token.balanceOf(me), stake.stakes(me)]);
+  [bal, st] = await fast(p => Promise.all([reader(p).token.balanceOf(me), reader(p).stake.stakes(me)]));
   $('#bal').textContent = fmt(bal); $('#staked').textContent = fmt(st.staked);
   $('#badge').innerHTML = st.staked > 0n ? '<span class="badge">STAKED</span>' : '';
   // The chain's clock decides; the latest block can lag on a quiet chain, so use whichever is later.
-  const blockTs = await (signer?.provider || read).getBlock('latest').then(b => b.timestamp).catch(() => 0);
+  const blockTs = st.leaving > 0n ? await fast(p => p.getBlock('latest')).then(b => b.timestamp).catch(() => 0) : 0;
   const left = Number(st.unlockAt) - Math.max(Date.now() / 1000, blockTs);
   $('#leaving').textContent = st.leaving > 0n ? fmt(st.leaving) : 'none';
   $('#exit').hidden = st.leaving === 0n;
@@ -40,11 +46,11 @@ async function refresh() {
     $('#withdraw').disabled = left > 0;
   }
   $('#stake').disabled = busy; $('#unstake').disabled = busy || st.staked === 0n;
-  try {
-    const s = await fetch('/api/services').then(r => r.json());
+  // The listing count is slower (the API reads the whole market), so it fills in on its own.
+  fetch('/api/services').then(r => r.json()).then(s => {
     const mine = (s.services || []).filter(x => x.active && x.seller.toLowerCase() === me.toLowerCase());
     $('#svcs').textContent = mine.length ? mine.length + (mine.length > 1 ? ' services' : ' service') : 'none from this wallet';
-  } catch { $('#svcs').textContent = 'n/a'; }
+  }).catch(() => { $('#svcs').textContent = 'n/a'; });
 }
 
 async function toChain(eth) {
@@ -62,14 +68,16 @@ async function connect() {
   if (!eth) { log('No wallet found. Open this page in a browser with MetaMask or Rabby, or in your wallet app\'s browser.'); return; }
   try {
     const [a] = await eth.request({ method: 'eth_requestAccounts' });
-    await toChain(eth);
-    const p = new BrowserProvider(eth, CHAIN.id);
-    signer = await p.getSigner(); me = getAddress(a);
-    dec = Number(await new Contract(KAZVO, ERC20, p).decimals());
+    walletOn(); me = getAddress(a);
     $('#who').textContent = 'Connected ' + short(me); $('#connect').textContent = short(me);
+    await toChain(eth);
+    signer = await new BrowserProvider(eth, CHAIN.id).getSigner(); // KAZVO has 18 decimals, fixed in the token
     eth.on?.('accountsChanged', () => location.reload()); eth.on?.('chainChanged', () => location.reload());
     await refresh();
-  } catch (e) { log('Could not connect: ' + why(e)); }
+  } catch (e) {
+    log('Could not connect: ' + why(e));
+    if (!signer) { me = null; $('#who').textContent = 'Not connected'; $('#connect').textContent = 'Connect wallet'; }
+  }
 }
 
 async function run(label, steps) {
@@ -117,4 +125,4 @@ $('#cancel').onclick = () => run('Cancel unstake', [['Cancel unstake', () => new
 $('#withdraw').onclick = () => run('Withdraw', [['Withdraw', () => new Contract(STAKE, STK, signer).withdraw(me)]]);
 $('#stake').disabled = false;
 refresh().catch(() => {});
-if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length && connect()).catch(() => {});
+if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length && connect()).catch(() => {});
