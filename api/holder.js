@@ -2,6 +2,7 @@ import { Contract, verifyMessage, isAddress, getAddress, formatUnits, parseUnits
 import { provider } from '../lib/market.js';
 import { lookup } from './demo/pons-token.js';
 import { latest } from './demo/pons-launches.js';
+import { used, take, giveBack, quotaStore } from '../lib/quota.js';
 // $KAZVO holder access: holders get free daily lookups from the Pons services, run directly by the
 // demo seller (no escrow, no credits needed). The wallet proves it is theirs by signing a one-line message.
 // Settings (Vercel env): KAZVO_TOKEN = token address (unset = not live yet), HOLDER_MIN = tokens needed, HOLDER_DAILY = free calls a day.
@@ -14,17 +15,16 @@ const FREE = {
   'pons-token': ({ token } = {}) => lookup(token),
   'pons-launches': (input = {}) => latest(input)
 };
-// Counts per wallet and UTC day. Kept in memory, so it is best effort across server instances.
-const used = new Map();
+// Counts per wallet and UTC day live in lib/quota.js: Redis when configured, memory otherwise.
 const today = () => new Date().toISOString().slice(0, 10);
 export const holderMessage = (address, day = today()) => `Kazvo holder access\nWallet: ${address.toLowerCase()}\nDay: ${day}`;
 
 async function standing(address) {
   const t = new Contract(TOKEN, ERC20, provider());
   const [bal, dec, sym] = await Promise.all([t.balanceOf(address), t.decimals(), t.symbol()]);
-  const need = parseUnits(MIN, dec), key = address.toLowerCase() + ':' + today(), u = used.get(key) || 0;
+  const need = parseUnits(MIN, dec), key = address.toLowerCase() + ':' + today(), u = await used(key).catch(() => 0);
   return { wallet: address, token: TOKEN, symbol: sym, balance: Number(formatUnits(bal, dec)), required: Number(MIN), holder: bal >= need,
-    dailyFree: DAILY, usedToday: u, leftToday: bal >= need ? Math.max(0, DAILY - u) : 0, key };
+    dailyFree: DAILY, usedToday: u, leftToday: bal >= need ? Math.max(0, DAILY - u) : 0, quotaStore, key };
 }
 
 export default async (req, res) => {
@@ -48,10 +48,10 @@ export default async (req, res) => {
     if (signer !== wallet) return res.status(401).json({ error: 'signature does not match this wallet for today (UTC)', message: holderMessage(wallet) });
     const s = await standing(wallet);
     if (!s.holder) return res.status(403).json({ error: `hold at least ${MIN} ${s.symbol} for free lookups`, balance: s.balance });
-    if (s.leftToday <= 0) return res.status(429).json({ error: 'no free lookups left today (UTC)', dailyFree: DAILY });
-    used.set(s.key, s.usedToday + 1);
+    const q = await take(s.key, DAILY);
+    if (!q.ok) return res.status(429).json({ error: 'no free lookups left today (UTC)', dailyFree: DAILY });
     let result;
-    try { result = await run(input || {}); } catch (e) { used.set(s.key, s.usedToday); return res.status(e.status || 502).json({ error: e.status ? e.message : 'service failed' }); }
-    res.json({ free: true, service, leftToday: s.leftToday - 1, result, note: 'Free holder lookup. Runs directly, not through on-chain escrow.' });
+    try { result = await run(input || {}); } catch (e) { await giveBack(s.key).catch(() => {}); return res.status(e.status || 502).json({ error: e.status ? e.message : 'service failed' }); }
+    res.json({ free: true, service, leftToday: Math.max(0, DAILY - q.used), result, note: 'Free holder lookup. Runs directly, not through on-chain escrow.' });
   } catch (e) { console.error(e); res.status(502).json({ error: 'rpc_failed' }); }
 };

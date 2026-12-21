@@ -59,3 +59,20 @@ async function load() {
   }
 }
 load(); setInterval(load, 30000);
+
+// Recent activity: stake events from KazvoStake and calls from the market, newest first.
+const LABEL = { stake: 'Staked', unstake: 'Unstaking', cancel: 'Kept stake', withdraw: 'Withdrew', opened: 'Call open', delivered: 'Delivered', refunded: 'Refunded' };
+const since = t => { if (!t) return ''; const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? Math.round(s / 3600) + 'h ago' : Math.round(s / 86400) + 'd ago'; };
+async function feed() {
+  const [st, ac] = await Promise.all([fetch('/api/stakes').then(r => r.ok ? r.json() : null).catch(() => null), fetch('/api/activity').then(r => r.ok ? r.json() : null).catch(() => null)]);
+  if (!st && !ac) { $('#feed').innerHTML = '<li class="fe">Activity could not be read right now. Retrying in a minute.</li>'; return; }
+  const rows = [];
+  for (const e of st?.events || []) rows.push({ at: e.at, k: e.type, who: `<a href="${EXPLORER}/address/${esc(e.seller)}" target="_blank" rel="noopener">${esc(short(e.seller))}</a>`, what: '', amt: num(e.amount, 0) + ' KAZVO', tx: e.tx });
+  for (const c of ac?.latest || []) {
+    const k = c.status === 'Delivered' ? 'delivered' : c.status === 'Refunded' ? 'refunded' : 'opened';
+    rows.push({ at: c.openedAt, k, who: esc(c.service), what: `#${c.id}`, amt: credit(c.price), tx: c.tx?.[k] || c.tx?.opened });
+  }
+  rows.sort((a, b) => (b.at || 0) - (a.at || 0));
+  $('#feed').innerHTML = rows.slice(0, 15).map(r => `<li><span class="k ${r.k}">${LABEL[r.k]}</span><span class="w">${r.who}${r.what ? `<small>${r.what}</small>` : ''}</span><span class="a">${r.amt}</span><span class="t">${r.tx ? `<a href="${EXPLORER}/tx/${esc(r.tx)}" target="_blank" rel="noopener">${since(r.at)} ↗</a>` : since(r.at)}</span></li>`).join('') || '<li class="fe">No activity yet.</li>';
+}
+feed(); setInterval(feed, 60000);
