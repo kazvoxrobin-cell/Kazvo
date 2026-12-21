@@ -1,5 +1,5 @@
 // Site navbar. Builds the same header on every page from one config: grouped dropdown menus on desktop,
-// a sectioned sheet on phones, an announcement strip, and the current page marked. Loaded with defer.
+// a sectioned sheet on phones, and the current page marked. Loaded with defer.
 (() => {
   const top = document.querySelector('header.top'), bar = top && top.querySelector('.bar');
   if (!bar) return;
@@ -58,13 +58,6 @@
   bar.querySelectorAll(':scope > nav').forEach(n => n.remove());
   bar.appendChild(nav);
   if (own) { own.classList.add('cta'); nav.querySelector('.menu').before(own); }
-
-  // Announcement strip
-  if (!top.querySelector('.ann')) {
-    const ann = document.createElement('a'); ann.className = 'ann'; ann.href = '/holders';
-    ann.innerHTML = '<span class="tag">New</span><span class="at">Holder access is live: 20 free Pons lookups a day for KAZVO holders</span><span class="ag">Try it' + svg('arrow') + '</span>';
-    top.prepend(ann);
-  }
 
   // Dropdowns: hover on mouse, click on touch and keyboard
   const dds = [...nav.querySelectorAll('.dd')];
