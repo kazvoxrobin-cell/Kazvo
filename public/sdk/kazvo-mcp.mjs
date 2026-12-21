@@ -17,9 +17,13 @@
 // passes, and every 10 minutes it also refunds overdue calls of this agent that were left open.
 // Set AUTO_REFUND=0 to turn this off. Refunds cost the agent wallet a little gas.
 //
-// Seller Stake: list_services shows each seller's KAZVO stake and lists staked sellers first. Set MIN_STAKE
+// Seller Stake: list_services shows each seller's KAZVO stake and sorts by rank score (record x stake boost). Set MIN_STAKE
 // (in whole KAZVO, for example "1000") and buy_call refuses sellers with less at stake, checked on-chain
 // before anything is spent.
+//
+// Holder access: set KAZVO_HOLDER_KEY to the API key from kazvo.xyz/holders and the holder_status and
+// holder_lookup tools use your free daily KAZVO holder calls (Pons token stats and new launches).
+// No AGENT_KEY and no credits are needed for those. The key never leaves this machine except to kazvo.xyz.
 
 import { Contract, Wallet, JsonRpcProvider, id, formatUnits, parseUnits } from 'ethers';
 import { createInterface } from 'node:readline';
@@ -33,7 +37,8 @@ const AUTO_REFUND = process.env.AUTO_REFUND !== '0';
 const STAKE = '0xEB8da2e09f22f090B9b215cc91189d959972Bfd9'; // KazvoStake, holds KAZVO (18 decimals)
 const MIN_STAKE = parseUnits(String(process.env.MIN_STAKE || '0'), 18);
 const kazvo = v => Number(formatUnits(v, 18)).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' KAZVO';
-const stakeRank = (a, b) => (Number(b.staked) - Number(a.staked)) || (BigInt(b.sellerStake || 0) > BigInt(a.sellerStake || 0) ? 1 : BigInt(b.sellerStake || 0) < BigInt(a.sellerStake || 0) ? -1 : 0) || a.id - b.id;
+// Kazvo's stake-weighted order: on-time record times the seller's stake boost (see /api/services → ranking).
+const stakeRank = (a, b) => ((b.rankScore ?? 0) - (a.rankScore ?? 0)) || a.id - b.id;
 const ABI = [
   'function accountCount() view returns (uint256)',
   'function callCount() view returns (uint256)',
@@ -112,13 +117,32 @@ async function sweep() {
   } catch (e) { log(`refund sweep skipped: ${e.shortMessage || e.message}`); }
 }
 
+async function holder(method, body) {
+  const key = process.env.KAZVO_HOLDER_KEY;
+  if (!key) throw new Error('KAZVO_HOLDER_KEY is not set. Create a key at https://www.kazvo.xyz/holders#api and add it to the MCP env.');
+  const r = await fetch(`${SITE}/api/holder`, { method, headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
 const tools = {
+  holder_status: {
+    description: 'Show the KAZVO holder tier behind KAZVO_HOLDER_KEY: KAZVO held and staked, tier, free calls left today. Spends nothing.',
+    inputSchema: { type: 'object', properties: {} },
+    async run() { const j = await holder('GET'); return { wallet: j.wallet, tier: j.tier, kazvoHeld: j.balance, kazvoStaked: j.staked, dailyFree: j.dailyFree, leftToday: j.leftToday, nextTier: j.nextTier }; }
+  },
+  holder_lookup: {
+    description: 'Use one free KAZVO holder call (needs KAZVO_HOLDER_KEY). service "pons-token" with { token: "0x..." } returns price, market cap, curve progress and holders of a Pons token; service "pons-launches" with { type: "all"|"curve"|"instant", limit } returns the newest Pons launches. No credits, no gas.',
+    inputSchema: { type: 'object', required: ['service'], properties: { service: { type: 'string', enum: ['pons-token', 'pons-launches'] }, input: { type: 'object' } } },
+    async run({ service, input }) { const j = await holder('POST', { service, input: input || {} }); return { tier: j.tier, leftToday: j.leftToday, result: j.result }; }
+  },
   list_services: {
-    description: 'List every live service on the Kazvo market with its price per call, what it returns, the input it expects, its delivery record and how much KAZVO its seller has staked. Staked sellers come first. Spends nothing.',
+    description: 'List every live service on the Kazvo market with its price per call, what it returns, the input it expects, its delivery record and how much KAZVO its seller has staked. Sorted by rank score: on-time record times the stake boost of its seller. Spends nothing.',
     inputSchema: { type: 'object', properties: { staked_only: { type: 'boolean', description: 'Only list services whose seller has KAZVO staked' } } },
     async run({ staked_only } = {}) {
       return (await catalogue()).filter(s => !staked_only || s.staked).map(s => ({ id: s.id, name: s.name, priceUsd: Number(formatUnits(BigInt(s.price), 6)), about: s.about, exampleInput: s.input,
-        delivered: Number(s.delivered), refunded: Number(s.refunded), sellerStake: s.sellerStake == null ? 'unknown' : kazvo(BigInt(s.sellerStake)), staked: !!s.staked, endpoint: s.endpoint }));
+        delivered: Number(s.delivered), refunded: Number(s.refunded), rankScore: s.rankScore, stakeBoost: s.stakeBoost, sellerStake: s.sellerStake == null ? 'unknown' : kazvo(BigInt(s.sellerStake)), staked: !!s.staked, endpoint: s.endpoint }));
     }
   },
   account_status: {
@@ -197,8 +221,8 @@ async function handle(msg) {
   if (rid === undefined) return; // notifications need no reply
   try {
     if (method === 'initialize') return send({ jsonrpc: '2.0', id: rid, result: { protocolVersion: params?.protocolVersion || '2024-11-05',
-      capabilities: { tools: {} }, serverInfo: { name: 'kazvo', version: '1.0.0' },
-      instructions: 'Kazvo is a market where agents buy API calls with escrow on Robinhood Chain. Call list_services first, then buy_call with the input a service expects.' } });
+      capabilities: { tools: {} }, serverInfo: { name: 'kazvo', version: '1.1.0' },
+      instructions: 'Kazvo is a market where agents buy API calls with escrow on Robinhood Chain. Call list_services first, then buy_call with the input a service expects. KAZVO holders with KAZVO_HOLDER_KEY set can use holder_lookup for free Pons data.' } });
     if (method === 'ping') return send({ jsonrpc: '2.0', id: rid, result: {} });
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id: rid, result: { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: t.inputSchema })) } });
     if (method === 'tools/call') {

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "compile": "node scripts/compile.mjs",
-    "test": "node --test --test-force-exit test/engine.test.mjs test/contracts.test.mjs test/stake.test.mjs test/deposit.test.mjs",
+    "test": "node --test --test-force-exit test/engine.test.mjs test/contracts.test.mjs test/stake.test.mjs test/deposit.test.mjs test/holder.test.mjs",
     "build": "npm run compile && npm run bundle && npm test",
     "agent": "node public/sdk/agent-example.mjs",
     "bundle": "node scripts/bundle.mjs",

@@ -65,8 +65,8 @@ function flow(v) {
 $('#seg').onclick = e => { const b = e.target.closest('button'); if (b) flow(b.dataset.v); };
 flow('ok');
 
-// Staked sellers first (most KAZVO at stake first), then by listing id. Both lists below must use this same order.
-const rank = (a, b) => (Number(!!b.staked) - Number(!!a.staked)) || (BigInt(b.sellerStake || 0) > BigInt(a.sellerStake || 0) ? 1 : BigInt(b.sellerStake || 0) < BigInt(a.sellerStake || 0) ? -1 : 0) || a.id - b.id;
+// Stake-weighted order from /api/services: on-time record times the seller's stake boost. Both lists below use it.
+const rank = (a, b) => ((b.rankScore ?? 0) - (a.rankScore ?? 0)) || a.id - b.id;
 // The live market's services, so the samples match what agents can really buy. Falls back to examples offline.
 async function liveList() {
   try {

@@ -1,5 +1,6 @@
 import { Contract } from 'ethers';
 import { market } from '../lib/market.js';
+import { BOOSTS, boostFor, rankScore } from '../lib/rank.js';
 // KazvoStake on Robinhood Chain: sellers lock KAZVO here. No owner, 7-day unstake.
 const STAKE = process.env.STAKE_ADDRESS || '0xEB8da2e09f22f090B9b215cc91189d959972Bfd9';
 // KazvoListingDeposit: a per-listing KAZVO deposit, back after 25 on-time deliveries, burnable after more than 3 refunds.
@@ -28,10 +29,16 @@ export default async (req, res) => {
       } catch { return null; }
     }));
     res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=60');
-    res.status(200).json({ market: process.env.MARKET_ADDRESS, stakeContract: STAKE, totalStaked, depositContract: DEPOSIT,
+    res.status(200).json({ market: process.env.MARKET_ADDRESS, ranking: { order: 'rankScore, highest first', rankScore: 'on-time share (delivered+1)/(delivered+refunded+2) x 100, times the stake boost', stakeBoosts: BOOSTS }, stakeContract: STAKE, totalStaked, depositContract: DEPOSIT,
       depositRules: { amount: depAmount, deliveriesToReturn: depReturn, maxRefunds: depRefunds }, total: n, services: all.map((s, k) => ({
       id: ids[k], name: s.name, endpoint: s.endpoint, seller: s.seller, price: String(s.price), active: s.active,
       deliverWithin: Number(s.deliverWithin), delivered: Number(s.delivered), refunded: Number(s.refunded), good: Number(s.good), bad: Number(s.bad), volume: String(s.volume),
-      sellerStake: stakes[s.seller] == null ? null : String(stakes[s.seller]), staked: stakes[s.seller] != null && stakes[s.seller] > 0n, deposit: deps[k] })) });
+      sellerStake: stakes[s.seller] == null ? null : String(stakes[s.seller]), staked: stakes[s.seller] != null && stakes[s.seller] > 0n, deposit: deps[k],
+      ...rankOf(s, stakes[s.seller]) })).sort((a, b) => b.rankScore - a.rankScore || a.id - b.id) });
   } catch (e) { res.status(e.status || 502).json({ error: e.status ? e.message : 'rpc_failed' }); }
+};
+// Stake boost and rank score for one listing. An unreadable stake counts as no stake.
+const rankOf = (s, stake) => {
+  const kz = stake == null ? 0 : Number(stake / 10n ** 18n);
+  return { stakeBoost: boostFor(kz), rankScore: rankScore(Number(s.delivered), Number(s.refunded), kz) };
 };

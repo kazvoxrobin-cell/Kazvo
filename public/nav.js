@@ -16,6 +16,7 @@
     book: '<path d="M5 4h9a4 4 0 014 4v12H9a4 4 0 01-4-4V4z"/><path d="M5 16a4 4 0 014-4h9"/>',
     pulse: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
     git: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M18 10.2c0 4-6 3-11 6"/>',
+    vote: '<path d="M4 14h16v6H4z"/><path d="M8 14V5h8v9M10.5 9.5l1.5 1.5 3-3"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>'
   };
   const svg = (k, c = '') => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
@@ -30,8 +31,9 @@
       ['/#token', 'coin', 'Token', 'Official contract and where to trade'],
       ['/stake', 'lock', 'Stake', 'Lock KAZVO for the Staked seller badge'],
       ['/deposit', 'shield', 'Listing deposit', 'Back a listing with KAZVO, earn it back'],
-      ['/holders', 'key', 'Holder access', '20 free Pons lookups a day'],
-      ['/leaderboard', 'chart', 'Leaderboard', 'Sellers ranked by on-chain record']] },
+      ['/holders', 'key', 'Holder access', 'Free daily lookups by tier, API key'],
+      ['/vote', 'vote', 'Vote', 'Holders choose what ships next'],
+      ['/leaderboard', 'chart', 'Leaderboard', 'Record x stake boost ranking']] },
     { label: 'Developers', items: [
       ['/docs', 'book', 'Docs', 'Buy, sell and the HTTP 402 flow'],
       ['/changelog', 'code', 'Changelog', 'Everything shipped, newest first'],

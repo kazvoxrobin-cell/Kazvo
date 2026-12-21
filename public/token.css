@@ -11,3 +11,5 @@
 .tsrc{margin-top:10px;font:.78rem var(--mono);color:#6f6f6f}
 @media(max-width:700px){.tst{grid-template-columns:1fr 1fr}.tst dd{font-size:.98rem}}
 .stk.dep{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5)}.slot[aria-pressed=true] .stk.dep{color:#000;border-color:rgba(0,0,0,.5)}
+
+.bst{font:700 .72rem var(--mono);color:#9be59b;margin-left:4px;white-space:nowrap}

@@ -8,8 +8,11 @@ const units = (v, d) => { const n = big(v), s = 10n ** BigInt(d), w = n / s, f =
 const num = (x, max = 2) => x.toLocaleString('en-US', { maximumFractionDigits: max });
 const kazvo = v => v == null ? 'n/a' : num(units(v, 18), 0);
 const credit = v => '$' + num(units(v, 6), 3);
-const score = r => r.delivered - 3 * r.refunded + 2 * r.good - 5 * r.bad;
-const rank = (a, b) => (b.staked - a.staked) || (score(b) - score(a)) || (big(b.volume) > big(a.volume) ? 1 : big(b.volume) < big(a.volume) ? -1 : 0);
+// Same formula as lib/rank.js: on-time share of finished calls (smoothed, new = 50) times the stake boost.
+const boost = stake => { const k = units(stake, 18); return k >= 1e7 ? 1.5 : k >= 1e6 ? 1.25 : k >= 1e5 ? 1.1 : 1; };
+const score = r => Math.round(100 * (r.delivered + 1) / (r.delivered + r.refunded + 2) * boost(r.stake ?? r.sellerStake) * 10) / 10;
+const rank = (a, b) => (score(b) - score(a)) || (big(b.volume) > big(a.volume) ? 1 : big(b.volume) < big(a.volume) ? -1 : 0);
+const bst = r => { const x = boost(r.stake ?? r.sellerStake); return x > 1 ? ` <span class="bst">x${x}</span>` : ''; };
 const rating = r => r.good + r.bad ? Math.round(100 * r.good / (r.good + r.bad)) + '%' : '–';
 const stk = r => r.staked ? ' <em class="stk">Staked</em>' : '';
 let data = null, view = 'sellers';
@@ -30,11 +33,11 @@ function draw() {
   if (view === 'sellers') {
     $('#head').innerHTML = '<tr><th>#</th><th>Seller</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>KAZVO staked</th><th>Score</th></tr>';
     const rows = sellers(data.services);
-    $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${addr(r.seller)}${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}</td><td>${num(score(r), 0)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
+    $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${addr(r.seller)}${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}${bst(r)}</td><td>${num(score(r), 1)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
   } else {
     $('#head').innerHTML = '<tr><th>#</th><th>Service</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>Price</th><th>Score</th></tr>';
     const rows = data.services.filter(s => s.active).map(s => ({ ...s, staked: s.staked ? 1 : 0 })).sort(rank);
-    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}${stk(s)}${s.deposit?.backed ? ' <em class="stk dep">Deposit</em>' : ''}<span class="svc">#${s.id} · ${addr(s.seller)}</span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 0)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
+    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}${stk(s)}${s.deposit?.backed ? ' <em class="stk dep">Deposit</em>' : ''}<span class="svc">#${s.id} · ${addr(s.seller)}</span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 1)}${bst(s)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
   }
 }
 

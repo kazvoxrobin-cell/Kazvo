@@ -1,33 +1,45 @@
-// KAZVO holder access: sign one message a day, then call the free Pons services through /api/holder.
+// KAZVO holder access: tiers by KAZVO held (wallet + staked), sign one message a day to use the free
+// Pons services here, or sign once for an API key that bots and the MCP server can use.
 const $ = s => document.querySelector(s);
 const num = x => Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
 const today = () => new Date().toISOString().slice(0, 10);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const say = (t, bad = false) => { $('#status').textContent = t; $('#status').classList.toggle('bad', bad); };
-let me = null, info = null, sig = null, busy = false;
+let me = null, info = null, sig = null, busy = false, tiers = [];
 const key = a => `kazvo-holder:${a.toLowerCase()}:${today()}`;
 const hex = s => '0x' + [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('');
+const keyMessage = (a, t) => `Kazvo holder API key\nWallet: ${a.toLowerCase()}\nIssued: ${t}\nA new key replaces any older one.`;
 
 function buttons() {
   const ok = !!(me && info?.holder && sig && info.leftToday > 0 && !busy);
   $('#run-token').disabled = $('#run-launches').disabled = !ok;
   $('#sign').disabled = !(me && info?.holder && !sig && !busy);
+  $('#mkkey').disabled = !(me && info?.holder && !busy);
+}
+
+function drawTiers() {
+  if (!tiers.length) return;
+  $('#tiers').innerHTML = tiers.map(t => `<div class="tier${info?.tier === t.name ? ' me' : ''}"><b>${esc(t.name)}</b><span>${num(t.min)} KAZVO</span><em>${t.daily} calls a day</em></div>`).join('');
 }
 
 async function load() {
   const base = await fetch('/api/holder').then(r => r.json()).catch(() => null);
-  if (base) { $('#req').textContent = num(base.required); $('#daily').textContent = base.dailyFree; $('#need').textContent = num(base.required) + ' KAZVO'; }
+  if (base?.tiers) { tiers = base.tiers; drawTiers(); }
   if (base && !base.live) say(base.note || 'Holder access is not on yet.');
   if (!me) return buttons();
   const r = await fetch('/api/holder?address=' + me).then(r => r.json()).catch(() => null);
   if (!r || r.error) { say('Could not read your balance right now. Try again in a moment.', true); return buttons(); }
-  info = r;
-  $('#bal').textContent = num(r.balance) + ' ' + (r.symbol || 'KAZVO');
+  info = r; drawTiers();
+  $('#bal').textContent = num(r.balance) + ' KAZVO';
+  $('#stk').textContent = num(r.staked || 0) + ' KAZVO';
+  $('#tier').textContent = r.tier ? `${r.tier} · ${r.dailyFree} a day` : 'None yet';
   $('#left').textContent = r.holder ? `${r.leftToday} of ${r.dailyFree}` : '–';
-  $('#badge').innerHTML = r.holder ? '<span class="badge">HOLDER</span>' : '';
+  $('#next').textContent = r.nextTier ? `${r.nextTier.name}: ${num(r.nextTier.needMore)} more` : (r.tier ? 'Top tier' : '–');
+  $('#badge').innerHTML = r.tier ? `<span class="badge">${esc(r.tier.toUpperCase())}</span>` : '';
   sig = sessionStorage.getItem(key(me));
-  if (!r.holder) say(`This wallet holds ${num(r.balance)} KAZVO. Free lookups need ${num(r.required)}.`);
-  else if (!sig) say('You hold enough KAZVO. Sign today\'s message to start.');
+  if (!r.holder) say(`This wallet counts ${num(r.counted)} KAZVO (wallet + staked). Free lookups start at ${num(r.required)}.`);
+  else if (!sig) say('You hold enough KAZVO. Sign today\'s message to start, or create an API key below.');
   else if (r.leftToday <= 0) say('No free lookups left today. They reset at 00:00 UTC.');
   else say('Ready. Pick a service.');
   buttons();
@@ -53,6 +65,26 @@ async function sign() {
   busy = false; buttons();
 }
 
+async function makeKey() {
+  if (!me || !info?.holder) return;
+  if (info.hasKey && !confirm('This wallet already has an API key. A new one replaces it, and the old key stops working. Continue?')) return;
+  busy = true; buttons(); say('Sign the message in your wallet. It is free and sends no transaction.');
+  try {
+    const issued = Math.floor(Date.now() / 1000);
+    const s = await window.ethereum.request({ method: 'personal_sign', params: [hex(keyMessage(me, issued)), me] });
+    const r = await fetch('/api/holder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'key', address: me, signature: s, issued }) });
+    const j = await r.json();
+    if (!r.ok) say(j.error || 'Could not create the key.', true);
+    else {
+      info.hasKey = true; $('#keybox').hidden = false; $('#key').value = j.key;
+      $('#curl').textContent = `curl -X POST https://www.kazvo.xyz/api/holder \\\n  -H "Authorization: Bearer ${j.key}" \\\n  -H "content-type: application/json" \\\n  -d '{"service":"pons-token","input":{"token":"0x3905174c070469491602736639b6db58efbed62e"}}'`;
+      $('#mcpenv').textContent = `"env": { "KAZVO_HOLDER_KEY": "${j.key}" }`;
+      say(`API key created for the ${j.tier} tier (${j.dailyFree} calls a day). Copy it now, it is not shown again.`);
+    }
+  } catch { say('You cancelled the signature.', true); }
+  busy = false; buttons();
+}
+
 async function call(service, input) {
   busy = true; buttons(); say('Working…');
   try {
@@ -67,6 +99,8 @@ async function call(service, input) {
 
 $('#connect').addEventListener('click', connect);
 $('#sign').addEventListener('click', sign);
+$('#mkkey').addEventListener('click', makeKey);
+$('#copykey').addEventListener('click', () => { navigator.clipboard?.writeText($('#key').value).then(() => { $('#copykey').textContent = 'Copied'; setTimeout(() => { $('#copykey').textContent = 'Copy'; }, 1500); }); });
 $('#run-token').addEventListener('click', () => {
   const t = $('#tok').value.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(t)) return say('Enter a token address (0x followed by 40 characters).', true);
@@ -74,4 +108,4 @@ $('#run-token').addEventListener('click', () => {
 });
 $('#run-launches').addEventListener('click', () => call('pons-launches', { type: $('#ltype').value, limit: Number($('#limit').value) }));
 if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : load()).catch(load); else load();
-window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = null; info = null; if (me) { $('#who').textContent = short(me); $('#connect').textContent = short(me); } load(); });
+window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = null; info = null; $('#keybox').hidden = true; if (me) { $('#who').textContent = short(me); $('#connect').textContent = short(me); } load(); });
