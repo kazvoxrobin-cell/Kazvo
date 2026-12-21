@@ -6,7 +6,7 @@ const remembered = () => { try { return localStorage.getItem('kazvo-app-wallet')
 const remember = on => { try { if (on) { localStorage.setItem('kazvo-app-wallet', '1'); localStorage.removeItem('kazvo-wallet-off'); } else localStorage.removeItem('kazvo-app-wallet'); } catch {} };
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const f = n => '$' + (n / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-const WHY = { CONNECT_FIRST: 'Connect your wallet first. You are looking at the live market in read-only mode.', NO_ACCOUNT: 'Create an agent first, in the Agent tab.', LOW_BALANCE: 'The agent does not have enough credits. Fund it in the Agent tab.', OVER_CALL_CAP: 'Blocked: this costs more than the agent may pay per call.',
+const WHY = { NO_GAS: 'Your wallet needs a little ETH on Robinhood Chain to pay the network fee. Send some ETH to it, then try again.', NOT_SIGNED_IN: 'Connect your wallet first.', CONNECT_FIRST: 'Connect your wallet first. You are looking at the live market in read-only mode.', NO_ACCOUNT: 'Create an agent first, in the Agent tab.', LOW_BALANCE: 'The agent does not have enough credits. Fund it in the Agent tab.', OVER_CALL_CAP: 'Blocked: this costs more than the agent may pay per call.',
   OVER_DAILY_CAP: 'Blocked: this would pass the daily cap.', PAUSED: 'Blocked: the agent is paused.', NOT_ALLOWED: 'Blocked: this service is not on the allowlist.', PRICE_MOVED: 'The seller raised the price. Check it and try again.',
   LOW_USDG: 'Not enough USDG.', LOW_CREDIT: 'Not enough credits. Convert some USDG in the Credits tab.', TOO_EARLY: 'The seller still has time to deliver.', TOO_LATE: 'The deadline has passed. This call can only be refunded.', NO_YIELD: 'No interest to collect yet.',
   NO_DEPOSIT: 'Deposit first.', BAD_AMOUNT: 'Enter an amount within your balance.', BAD_KEY: "Enter the agent's wallet address, starting with 0x.", BAD_WINDOW: 'The deadline must be between 1 minute and 7 days.', NO_WALLET: 'No wallet found. Open this page in your wallet app browser.', SERVICE_OFF: 'This service is switched off.', WRONG_NETWORK: 'Your wallet is on another network. Switch it to Robinhood Chain, then press Connect wallet again.', LOGIN_CLOSED: 'Login closed. Press Connect wallet to try again.', 'did not load': 'The wallet window could not load. Reload the page and try again.', rejected: 'Cancelled in your wallet.', NEED_INPUT: 'Fill in the box on the service card first.', SELLER_DOWN: 'Paid, but the seller did not answer. You can refund the call in the Calls tab after its deadline.' };
@@ -83,7 +83,12 @@ function render() {
 document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } };
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
-  try { await fn(); toast(done); } catch (e) { const m = String(e.reason || e.shortMessage || e.message), k = Object.keys(WHY).find(k => m.includes(k)); toast(k ? WHY[k] : 'That did not go through: ' + m, true); }
+  try { await fn(); toast(done); } catch (e) {
+    // Wallet errors often hide the real reason one or two levels down.
+    const m = [e.reason, e.info?.error?.message, e.error?.message, e.shortMessage, e.message].filter(Boolean).join(' · '), k = Object.keys(WHY).find(k => m.includes(k));
+    const rejected = e.code === 'ACTION_REJECTED' || /rejected|denied|cancel/i.test(m);
+    toast(k ? WHY[k] : rejected ? 'You cancelled it in your wallet.' : 'That did not go through: ' + m.slice(0, 160), true);
+  }
   busy = false; await draw().catch(e => { console.warn(e); if (api.me) $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Connected, but the network did not answer (' + String(e?.shortMessage || e?.message || e).slice(0, 80) + '). Pull to refresh in a moment.', true); });
 }
 const dollars = v => { const n = usd(Number(String(v).replace(',', '.'))); if (!(n > 0)) throw new Error('BAD_AMOUNT'); return n; };
