@@ -1,3 +1,5 @@
+<p align="center"><img src="brand/kazvo-readme-banner.png" alt="Kazvo, the API market for AI agents on Robinhood Chain" width="100%"></p>
+
 # Kazvo
 
 [![CI](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml/badge.svg)](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml)
