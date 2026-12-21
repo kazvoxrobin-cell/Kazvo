@@ -1,7 +1,8 @@
 import { sell } from '../../lib/market.js';
 import { assets } from '../../lib/stocks.js';
 // Every Robinhood stock token live on Robinhood Chain, with its contract and shares per token. No input.
-export default sell('auto', async () => {
+// The work itself, also used free by KAZVO holders through /api/holder.
+export const run = async () => {
   const list = (await assets())
     .filter(a => a.status === 'ASSET_STATUS_ACTIVE')
     .map(a => ({
@@ -14,4 +15,5 @@ export default sell('auto', async () => {
     .filter(a => a.token)
     .sort((x, y) => x.symbol.localeCompare(y.symbol));
   return { count: list.length, chainId: 4663, tokens: list };
-});
+};
+export default sell('auto', run);

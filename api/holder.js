@@ -1,20 +1,15 @@
 import { verifyMessage, isAddress, getAddress } from 'ethers';
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
-import { lookup } from './demo/pons-token.js';
-import { latest } from './demo/pons-launches.js';
+import { FREE, catalogue, early } from '../lib/free.js';
 import { used, take, giveBack, quotaStore, kvGet, kvSet } from '../lib/quota.js';
-import { TOKEN, TIERS, tierFor, holdings } from '../lib/holders.js';
+import { TOKEN, TIERS, tierFor, holdings, STAKE_BONUS } from '../lib/holders.js';
 // $KAZVO holder access: holders get free daily lookups from the Pons services, run directly by the
 // demo seller (no escrow, no credits needed). The daily amount grows with the tier the wallet reaches,
-// counting KAZVO in the wallet plus KAZVO staked in KazvoStake.
+// counting KAZVO in the wallet plus KAZVO staked in KazvoStake (staked counts double).
 // Two ways in: sign today's one-line message (the web page), or an API key the wallet signed for once
 // (bots, scripts and the MCP server). A new key replaces the old one.
 // Settings (Vercel env): KAZVO_TOKEN = token address (unset = not live yet), HOLDER_TIERS = "min:daily:name,…".
 const LAUNCH = '2026-12-20T15:00:00Z';
-const FREE = {
-  'pons-token': ({ token } = {}) => lookup(token),
-  'pons-launches': (input = {}) => latest(input)
-};
 const today = () => new Date().toISOString().slice(0, 10);
 export const holderMessage = (address, day = today()) => `Kazvo holder access\nWallet: ${address.toLowerCase()}\nDay: ${day}`;
 export const keyMessage = (address, issued) => `Kazvo holder API key\nWallet: ${address.toLowerCase()}\nIssued: ${issued}\nA new key replaces any older one.`;
@@ -38,25 +33,25 @@ async function standing(address) {
   const h = await holdings(address), tier = tierFor(h.total), key = address.toLowerCase() + ':' + today();
   const u = await used(key).catch(() => 0), daily = tier ? tier.daily : 0;
   const next = TIERS.find(t => t.min > h.total) || null;
-  return { wallet: address, token: TOKEN, symbol: 'KAZVO', balance: h.held, staked: h.staked, counted: h.total,
+  return { wallet: address, token: TOKEN, symbol: 'KAZVO', balance: h.held, staked: h.staked, stakeBonus: STAKE_BONUS, counted: h.total,
     holder: !!tier, tier: tier?.name || null, required: TIERS[0].min, dailyFree: daily, usedToday: u, leftToday: Math.max(0, daily - u),
     nextTier: next && { name: next.name, min: next.min, daily: next.daily, needMore: Math.ceil(next.min - h.total) }, quotaStore, key };
 }
 
 async function run(res, s, service, input, via) {
-  const fn = FREE[String(service || '').replace(/^\/?api\/demo\//, '')];
+  const fn = FREE[String(service || '').replace(/^\/?api\/demo\//, '')]?.run;
   if (!fn) return res.status(400).json({ error: 'free services: ' + Object.keys(FREE).join(', ') });
   if (!s.holder) return res.status(403).json({ error: `hold at least ${TIERS[0].min.toLocaleString('en-US')} KAZVO (wallet + staked) for free lookups`, counted: s.counted });
   const q = await take(s.key, s.dailyFree);
   if (!q.ok) return res.status(429).json({ error: 'no free lookups left today (UTC)', tier: s.tier, dailyFree: s.dailyFree });
   let result;
   try { result = await fn(input || {}); } catch (e) { await giveBack(s.key).catch(() => {}); return res.status(e.status || 502).json({ error: e.status ? e.message : 'service failed' }); }
-  res.json({ free: true, service, via, tier: s.tier, leftToday: Math.max(0, s.dailyFree - q.used), result, note: 'Free holder lookup. Runs directly, not through on-chain escrow.' });
+  res.json({ free: true, service, via, earlyAccess: !!early(service), tier: s.tier, leftToday: Math.max(0, s.dailyFree - q.used), result, note: 'Free holder lookup. Runs directly, not through on-chain escrow.' });
 }
 
 export default async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const base = { tiers: TIERS, required: TIERS[0].min, dailyFree: TIERS[0].daily, services: Object.keys(FREE) };
+  const base = { tiers: TIERS, required: TIERS[0].min, dailyFree: TIERS[0].daily, stakeBonus: STAKE_BONUS, services: catalogue() };
   if (!TOKEN) return res.json({ live: false, opensAt: LAUNCH, ...base, note: 'Holder access switches on when $KAZVO is live on Pons.' });
   try {
     const k = bearer(req);

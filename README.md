@@ -47,7 +47,7 @@ KAZVO is Kazvo's token, launched on [Pons](https://ponsfamily.com/launchpad/0x39
 
 - **Official contract (CA):** [`0x3905174c070469491602736639b6db58efbed62e`](https://robinhoodchain.blockscout.com/token/0x3905174c070469491602736639b6db58efbed62e). Any other token using the ticker KAZVO is not ours.
 - **Dev supply:** all of it burned in [this transaction](https://robinhoodchain.blockscout.com/tx/0xa425a156cfba34a935fa3fee068523016f93859f2dba38df5df8f1401668e8e5).
-- **Utility:** Seller Stake ([kazvo.xyz/stake](https://www.kazvo.xyz/stake)), holder access in tiers with API keys ([kazvo.xyz/holders](https://www.kazvo.xyz/holders)), the listing deposit ([kazvo.xyz/deposit](https://www.kazvo.xyz/deposit)), stake-weighted ranking and holder voting ([kazvo.xyz/vote](https://www.kazvo.xyz/vote)). Agents never need KAZVO: calls are paid in credits backed 1:1 by USDG.
+- **Utility:** Seller Stake ([kazvo.xyz/stake](https://www.kazvo.xyz/stake)), holder access in tiers with API keys, nine free data services and holder early access ([kazvo.xyz/holders](https://www.kazvo.xyz/holders)), the listing deposit ([kazvo.xyz/deposit](https://www.kazvo.xyz/deposit)), stake-weighted ranking and holder voting ([kazvo.xyz/vote](https://www.kazvo.xyz/vote)). Agents never need KAZVO: calls are paid in credits backed 1:1 by USDG.
 
 Nothing here is a promise of price or profit. The contracts have not been audited.
 

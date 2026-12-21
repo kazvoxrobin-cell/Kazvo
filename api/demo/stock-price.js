@@ -4,7 +4,8 @@ import { sell, bad } from '../../lib/market.js';
 const API = 'https://api.robinhood.com/rhj/prices/';
 const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
 const r = (v, d = 4) => (v === null || !isFinite(v) ? null : Number(v.toFixed(d)));
-export default sell('auto', async ({ symbol } = {}) => {
+// The work itself, also used free by KAZVO holders through /api/holder.
+export const run = async ({ symbol } = {}) => {
   const s = String(symbol || '').trim().toUpperCase().replace(/^\$/, '');
   if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(s)) throw bad('send {"symbol":"NVDA"}');
   const res = await fetch(API + encodeURIComponent(s), { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json' } });
@@ -27,4 +28,5 @@ export default sell('auto', async ({ symbol } = {}) => {
     currency: q.currency || 'USD',
     asOf: q.generatedAt
   };
-});
+};
+export default sell('auto', run);

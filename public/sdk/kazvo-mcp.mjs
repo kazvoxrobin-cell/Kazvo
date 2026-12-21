@@ -22,7 +22,7 @@
 // before anything is spent.
 //
 // Holder access: set KAZVO_HOLDER_KEY to the API key from kazvo.xyz/holders and the holder_status and
-// holder_lookup tools use your free daily KAZVO holder calls (Pons token stats and new launches).
+// holder_lookup tools use your free daily KAZVO holder calls (Pons, stock tokens, wallets, token burns, chain).
 // No AGENT_KEY and no credits are needed for those. The key never leaves this machine except to kazvo.xyz.
 
 import { Contract, Wallet, JsonRpcProvider, id, formatUnits, parseUnits } from 'ethers';
@@ -133,8 +133,8 @@ const tools = {
     async run() { const j = await holder('GET'); return { wallet: j.wallet, tier: j.tier, kazvoHeld: j.balance, kazvoStaked: j.staked, dailyFree: j.dailyFree, leftToday: j.leftToday, nextTier: j.nextTier }; }
   },
   holder_lookup: {
-    description: 'Use one free KAZVO holder call (needs KAZVO_HOLDER_KEY). service "pons-token" with { token: "0x..." } returns price, market cap, curve progress and holders of a Pons token; service "pons-launches" with { type: "all"|"curve"|"instant", limit } returns the newest Pons launches. No credits, no gas.',
-    inputSchema: { type: 'object', required: ['service'], properties: { service: { type: 'string', enum: ['pons-token', 'pons-launches'] }, input: { type: 'object' } } },
+    description: 'Use one free KAZVO holder call (needs KAZVO_HOLDER_KEY). Services and input: "pons-token" { token: "0x..." } price, market cap, curve and holders of a Pons token; "pons-launches" { type: "all"|"curve"|"instant", limit } newest Pons launches; "token-burns" { token } how much of a token is burned; "stock-price" { symbol: "NVDA" }; "stock-basket" { symbols: "NVDA,AAPL" }; "stock-list" {}; "wallet-check" { address }; "token-lookup" { token }; "chain-pulse" {}. No credits, no gas.',
+    inputSchema: { type: 'object', required: ['service'], properties: { service: { type: 'string', enum: ['pons-token', 'pons-launches', 'token-burns', 'stock-price', 'stock-basket', 'stock-list', 'wallet-check', 'token-lookup', 'chain-pulse'] }, input: { type: 'object' } } },
     async run({ service, input }) { const j = await holder('POST', { service, input: input || {} }); return { tier: j.tier, leftToday: j.leftToday, result: j.result }; }
   },
   list_services: {

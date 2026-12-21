@@ -15,7 +15,7 @@ function draw() {
     const open = p.state === 'open', can = open && me && !busy;
     const choices = p.results.map(c => `<button class="ch${p.yourChoice === c.id ? ' mine' : ''}" data-poll="${esc(p.id)}" data-choice="${esc(c.id)}" ${can ? '' : 'disabled'}><span class="fill" style="width:${c.share}%"></span><span class="in"><span><b>${esc(c.label)}${p.yourChoice === c.id ? '<span class="you">YOUR VOTE</span>' : ''}</b><small>${esc(c.about)}</small></span><span class="pc">${c.share}%<span>${num(c.weight)} KAZVO · ${c.voters} voter${c.voters === 1 ? '' : 's'}</span></span></span></button>`).join('');
     const status = open ? `Open until ${when(p.closes)}` : p.state === 'closed' ? `Closed ${when(p.closes)} · final count` : `Opens ${when(p.opens)}`;
-    const help = !open ? '' : !me ? 'Connect a wallet to vote.' : `Tap a choice to sign your vote. You need ${num(p.minToVote)} KAZVO (wallet + staked).`;
+    const help = !open ? '' : !me ? 'Connect a wallet to vote.' : `Tap a choice to sign your vote. You need ${num(p.minToVote)} KAZVO (wallet + 2 x staked).`;
     return `<div class="card poll"><p class="eyebrow">${esc(status)}</p><h2 style="margin-top:10px">${esc(p.question)}</h2><div class="meta"><span>${num(p.totalWeight)} KAZVO voted</span><span>${p.voters} voter${p.voters === 1 ? '' : 's'}</span><span>min ${num(p.minToVote)} KAZVO</span></div>${choices}<p class="msg${note[p.id]?.bad ? ' bad' : ''}">${esc(note[p.id]?.t || help)}</p></div>`;
   }).join('');
   document.querySelectorAll('.ch:not([disabled])').forEach(b => b.addEventListener('click', () => vote(b.dataset.poll, b.dataset.choice)));

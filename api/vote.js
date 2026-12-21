@@ -62,6 +62,6 @@ export default async (req, res) => {
     if (h.total < p.minToVote) return res.status(403).json({ error: `hold at least ${p.minToVote.toLocaleString('en-US')} KAZVO (wallet + staked) to vote`, counted: h.total });
     if (quotaStore === 'memory') return res.status(503).json({ error: 'vote storage is not connected yet' });
     await hset('vote:' + p.id, w.toLowerCase(), choice);
-    res.json({ ok: true, poll: p.id, choice, weight: h.total, note: 'You can change your vote until the poll closes. Weight follows your KAZVO at each count.' });
+    res.json({ ok: true, poll: p.id, choice, weight: h.total, note: 'You can change your vote until the poll closes. Weight follows your KAZVO (wallet + 2 x staked) at each count.' });
   } catch (e) { console.error(e); res.status(502).json({ error: 'rpc_failed' }); }
 };

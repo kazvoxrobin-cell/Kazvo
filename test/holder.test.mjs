@@ -43,3 +43,13 @@ test('polls are well formed', () => {
   }
   assert.match(voteMessage('next-build-1', 'data', W), /Wallet: 0x0000/);
 });
+
+test('free holder services and staker bonus', async () => {
+  const { FREE, catalogue } = await import('../lib/free.js');
+  const { STAKE_BONUS } = await import('../lib/holders.js');
+  assert.equal(STAKE_BONUS, 2);
+  for (const [id, s] of Object.entries(FREE)) assert.equal(typeof s.run, 'function', id);
+  assert.ok(catalogue().length >= 9);
+  assert.ok(!Number.isNaN(Date.parse(FREE['token-burns'].earlyUntil)));
+  await assert.rejects(FREE['token-burns'].run({ token: 'nope' }), /send/);
+});

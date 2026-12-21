@@ -6,14 +6,14 @@ const short = a => a.slice(0, 6) + '…' + a.slice(-4);
 const today = () => new Date().toISOString().slice(0, 10);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const say = (t, bad = false) => { $('#status').textContent = t; $('#status').classList.toggle('bad', bad); };
-let me = null, info = null, sig = null, busy = false, tiers = [];
+let me = null, info = null, sig = null, busy = false, tiers = [], svcs = {};
 const key = a => `kazvo-holder:${a.toLowerCase()}:${today()}`;
 const hex = s => '0x' + [...new TextEncoder().encode(s)].map(b => b.toString(16).padStart(2, '0')).join('');
 const keyMessage = (a, t) => `Kazvo holder API key\nWallet: ${a.toLowerCase()}\nIssued: ${t}\nA new key replaces any older one.`;
 
 function buttons() {
   const ok = !!(me && info?.holder && sig && info.leftToday > 0 && !busy);
-  $('#run-token').disabled = $('#run-launches').disabled = !ok;
+  $('#run-token').disabled = $('#run-launches').disabled = $('#run-more').disabled = !ok;
   $('#sign').disabled = !(me && info?.holder && !sig && !busy);
   $('#mkkey').disabled = !(me && info?.holder && !busy);
 }
@@ -26,6 +26,7 @@ function drawTiers() {
 async function load() {
   const base = await fetch('/api/holder').then(r => r.json()).catch(() => null);
   if (base?.tiers) { tiers = base.tiers; drawTiers(); }
+  if (Array.isArray(base?.services)) { svcs = Object.fromEntries(base.services.map(x => [x.id, x])); more(); }
   if (base && !base.live) say(base.note || 'Holder access is not on yet.');
   if (!me) return buttons();
   const r = await fetch('/api/holder?address=' + me).then(r => r.json()).catch(() => null);
@@ -38,7 +39,7 @@ async function load() {
   $('#next').textContent = r.nextTier ? `${r.nextTier.name}: ${num(r.nextTier.needMore)} more` : (r.tier ? 'Top tier' : '–');
   $('#badge').innerHTML = r.tier ? `<span class="badge">${esc(r.tier.toUpperCase())}</span>` : '';
   sig = sessionStorage.getItem(key(me));
-  if (!r.holder) say(`This wallet counts ${num(r.counted)} KAZVO (wallet + staked). Free lookups start at ${num(r.required)}.`);
+  if (!r.holder) say(`This wallet counts ${num(r.counted)} KAZVO (wallet + 2 x staked). Free lookups start at ${num(r.required)}.`);
   else if (!sig) say('You hold enough KAZVO. Sign today\'s message to start, or create an API key below.');
   else if (r.leftToday <= 0) say('No free lookups left today. They reset at 00:00 UTC.');
   else say('Ready. Pick a service.');
@@ -105,6 +106,21 @@ $('#run-token').addEventListener('click', () => {
   const t = $('#tok').value.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(t)) return say('Enter a token address (0x followed by 40 characters).', true);
   call('pons-token', { token: t });
+});
+// "More free data": one picker, one input whose meaning follows the service.
+const FIELD = { 'token-burns': ['token', 'Token address 0x…', '0x3905174c070469491602736639b6db58efbed62e'], 'token-lookup': ['token', 'Token address 0x…', '0x3905174c070469491602736639b6db58efbed62e'],
+  'wallet-check': ['address', 'Wallet or contract 0x…', ''], 'stock-price': ['symbol', 'Stock symbol, e.g. NVDA', 'NVDA'], 'stock-basket': ['symbols', 'Symbols, e.g. NVDA,AAPL,TSLA', 'NVDA,AAPL,TSLA'] };
+function more() {
+  const id = $('#msvc').value, f = FIELD[id], s = svcs[id];
+  $('#minput').hidden = !f; if (f) { $('#minput').placeholder = f[1]; $('#minput').value = f[2]; }
+  $('#mabout').textContent = (s?.about || '') + (s?.earlyAccessUntil ? ` · Holder early access until ${new Date(s.earlyAccessUntil).toUTCString().slice(5, 22)} UTC.` : '');
+  [...$('#msvc').options].forEach(o => { const e = svcs[o.value]?.earlyAccessUntil; o.textContent = o.textContent.replace(/ · early access$/, '') + (e ? ' · early access' : ''); });
+}
+$('#msvc').addEventListener('change', more);
+$('#run-more').addEventListener('click', () => {
+  const id = $('#msvc').value, f = FIELD[id], v = $('#minput').value.trim();
+  if (f && !v) return say('Fill in the field first.', true);
+  call(id, f ? { [f[0]]: v } : {});
 });
 $('#run-launches').addEventListener('click', () => call('pons-launches', { type: $('#ltype').value, limit: Number($('#limit').value) }));
 if (window.ethereum) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : load()).catch(load); else load();

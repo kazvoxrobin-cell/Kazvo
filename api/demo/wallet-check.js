@@ -2,7 +2,8 @@ import { Contract, isAddress, getAddress, formatEther, formatUnits } from 'ether
 import { sell, bad, provider } from '../../lib/market.js';
 // A quick profile of any address on Robinhood Chain. Input: { "address": "0x..." }
 const USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
-export default sell('auto', async ({ address } = {}) => {
+// The work itself, also used free by KAZVO holders through /api/holder.
+export const run = async ({ address } = {}) => {
   if (!isAddress(String(address))) throw bad('send {"address":"0x..."}');
   const a = getAddress(address), p = provider();
   const [eth, nonce, code, usdg] = await Promise.all([p.getBalance(a), p.getTransactionCount(a), p.getCode(a),
@@ -10,4 +11,5 @@ export default sell('auto', async ({ address } = {}) => {
   const isContract = code !== '0x';
   return { address: a, type: isContract ? 'contract' : 'wallet', eth: formatEther(eth), usdg: formatUnits(usdg, 6),
     sentTransactions: isContract ? null : nonce, empty: !isContract && nonce === 0 && eth === 0n && usdg === 0n };
-});
+};
+export default sell('auto', run);
