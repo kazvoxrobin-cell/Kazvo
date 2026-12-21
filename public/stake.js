@@ -55,7 +55,8 @@ async function refresh() {
 
 async function toChain(eth) {
   const id = await eth.request({ method: 'eth_chainId' });
-  if (parseInt(id, 16) === CHAIN.id) return;
+  // Wallets answer as a hex string, a decimal string or a number.
+  if ((typeof id === 'number' ? id : /^0x/i.test(String(id)) ? parseInt(id, 16) : Number(id)) === CHAIN.id) return;
   try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN.hex }] }); }
   catch (e) {
     if (e.code !== 4902 && !/Unrecognized|not been added|unknown chain/i.test(e.message || '')) throw e;

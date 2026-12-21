@@ -71,14 +71,16 @@ export async function connect(cfg) {
 }
 
 // Some wallets (MetaMask without Robinhood Chain saved) need the network added before they can switch.
+// Wallets answer eth_chainId as a hex string ("0x1237"), a decimal string or a plain number; read all three.
+const chainOf = v => typeof v === 'number' ? v : typeof v === 'bigint' ? Number(v) : /^0x/i.test(String(v)) ? parseInt(v, 16) : Number(v);
 async function ensureChain(p, cfg) {
   const hex = '0x' + cfg.chainId.toString(16);
-  if ((await p.request({ method: 'eth_chainId' })).toLowerCase() === hex) return;
+  if (chainOf(await p.request({ method: 'eth_chainId' })) === cfg.chainId) return;
   try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
   catch (e) {
     if (e?.code === 4001) throw new Error('WRONG_NETWORK');
     await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: cfg.name || 'Robinhood Chain', rpcUrls: [cfg.rpc], blockExplorerUrls: [cfg.explorer], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 } }] });
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }).catch(() => {});
   }
-  if ((await p.request({ method: 'eth_chainId' })).toLowerCase() !== hex) throw new Error('WRONG_NETWORK');
+  if (chainOf(await p.request({ method: 'eth_chainId' })) !== cfg.chainId) throw new Error('WRONG_NETWORK');
 }
