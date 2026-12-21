@@ -7,7 +7,7 @@ const big = v => { try { return BigInt(v ?? 0); } catch { return 0n; } };
 const units = (v, d) => { const n = big(v), s = 10n ** BigInt(d), w = n / s, f = Number(n % s) / Number(s); return Number(w) + f; };
 const num = (x, max = 2) => x.toLocaleString('en-US', { maximumFractionDigits: max });
 const kazvo = v => v == null ? 'n/a' : num(units(v, 18), 0);
-const credit = v => '$' + num(units(v, 6));
+const credit = v => '$' + num(units(v, 6), 3);
 const score = r => r.delivered - 3 * r.refunded + 2 * r.good - 5 * r.bad;
 const rank = (a, b) => (b.staked - a.staked) || (score(b) - score(a)) || (big(b.volume) > big(a.volume) ? 1 : big(b.volume) < big(a.volume) ? -1 : 0);
 const rating = r => r.good + r.bad ? Math.round(100 * r.good / (r.good + r.bad)) + '%' : '–';
