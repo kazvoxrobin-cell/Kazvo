@@ -34,6 +34,7 @@
       ['/leaderboard', 'chart', 'Leaderboard', 'Sellers ranked by on-chain record']] },
     { label: 'Developers', items: [
       ['/docs', 'book', 'Docs', 'Buy, sell and the HTTP 402 flow'],
+      ['/changelog', 'code', 'Changelog', 'Everything shipped, newest first'],
       ['/status', 'pulse', 'Status', 'Contracts, services and uptime'],
       ['https://github.com/kazvoxrobin-cell/Kazvo', 'git', 'GitHub', 'All code is open source']] }
   ];
