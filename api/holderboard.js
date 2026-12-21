@@ -6,6 +6,7 @@ import { NO_VOTE } from '../lib/polls.js';
 // Holder board: KAZVO holders ranked by what counts for Kazvo (wallet + 2 x staked), with their tier.
 // Wallet balances come from the explorer's holder list; stakes are read from KazvoStake. Contracts
 // (pools, KazvoStake itself) and the burn address are left out of the ranking, team wallets are marked.
+// Smart-account wallets (EIP-7702) are people, not contracts, and are ranked like any wallet.
 const DEAD = ['0x000000000000000000000000000000000000dead', '0x0000000000000000000000000000000000000000'];
 const PAGES = 6;
 const STK = ['function stakeOf(address) view returns (uint256)'];
@@ -17,7 +18,8 @@ async function explorerHolders() {
     const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 (compatible; kazvo.xyz holderboard)' } });
     if (!r.ok) throw new Error('blockscout ' + r.status);
     const j = await r.json();
-    for (const h of j.items || []) out.push({ wallet: getAddress(h.address.hash), contract: !!h.address.is_contract, held: Number(formatUnits(h.value, 18)) });
+    // EIP-7702 accounts are ordinary user wallets with smart-account code, so they count as holders.
+    for (const h of j.items || []) out.push({ wallet: getAddress(h.address.hash), contract: !!h.address.is_contract && h.address.proxy_type !== 'eip7702', held: Number(formatUnits(h.value, 18)) });
     const q = j.next_page_params; url = q ? url.split('?')[0] + '?' + new URLSearchParams(q) : null;
   }
   return out;
