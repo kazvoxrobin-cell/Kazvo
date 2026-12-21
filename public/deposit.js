@@ -22,7 +22,7 @@ const log = html => $('#log').insertAdjacentHTML('afterbegin', `<li>${html}</li>
 const txLink = (h, label) => `<a href="${CHAIN.explorer}/tx/${h}" target="_blank" rel="noopener">${label}</a>`;
 const why = e => { const m = String(e?.shortMessage || e?.info?.error?.message || e?.message || e); if (e?.code === 'ACTION_REJECTED' || /rejected|denied/i.test(m)) return 'You cancelled it in your wallet.'; const k = Object.keys(ERR).find(k => m.includes(k)); return k ? ERR[k] : m.slice(0, 160); };
 
-const read = new JsonRpcProvider(CHAIN.rpc, CHAIN.id, { staticNetwork: true });
+const read = new JsonRpcProvider(location.origin + '/api/rpc', CHAIN.id, { staticNetwork: true });
 // Reads go straight to the chain's RPC (fast); if the browser cannot reach it in 4 s, through the wallet instead.
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 const fast = async f => { try { return await within(f(read), 4000); } catch (e) { if (!signer) throw e; return f(signer.provider); } };

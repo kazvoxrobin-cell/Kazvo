@@ -63,7 +63,7 @@ document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; 
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
   try { await fn(); toast(done); } catch (e) { const m = String(e.reason || e.shortMessage || e.message), k = Object.keys(WHY).find(k => m.includes(k)); toast(k ? WHY[k] : 'That did not go through: ' + m, true); }
-  busy = false; await draw().catch(e => { console.warn(e); if (api.me) $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Connected, but the network did not answer. Pull to refresh in a moment.', true); });
+  busy = false; await draw().catch(e => { console.warn(e); if (api.me) $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Connected, but the network did not answer (' + String(e?.shortMessage || e?.message || e).slice(0, 80) + '). Pull to refresh in a moment.', true); });
 }
 const dollars = v => { const n = usd(Number(String(v).replace(',', '.'))); if (!(n > 0)) throw new Error('BAD_AMOUNT'); return n; };
 document.onclick = e => {

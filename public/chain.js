@@ -40,15 +40,16 @@ export async function createChain(cfg, opts = {}) {
   const at = (name, addr) => new E.Contract(addr, A[name].abi, signer);
   const usdg = at('TestUSDG', cfg.usdg), credit = at('KazvoCredit', cfg.credit), market = at('KazvoMarket', cfg.market),
     vault = cfg.vault && at('KazvoVault', cfg.vault), strat = cfg.strategy && at('TestStrategy', cfg.strategy);
-  // Reads go straight to the chain's RPC, which is much faster than asking through a phone wallet.
-  // If the browser cannot reach the RPC, reads fall back to the wallet. Writes always go through the wallet.
-  const rpc = new E.JsonRpcProvider(cfg.rpc, cfg.chainId, { staticNetwork: true });
+  // Reads go to the chain through this site, which is much faster than asking through a phone wallet.
+  // If that fails, reads fall back to the wallet. Writes always go through the wallet.
+  // Through this site's read-only relay (/api/rpc), which works from any phone browser.
+  const rpc = new E.JsonRpcProvider(new URL('/api/rpc', location.origin).href, cfg.chainId, { staticNetwork: true });
   const view = (name, addr) => addr && new E.Contract(addr, A[name].abi, rpc);
   const rd = { usdg: view('TestUSDG', cfg.usdg), credit: view('KazvoCredit', cfg.credit), market: view('KazvoMarket', cfg.market), vault: view('KazvoVault', cfg.vault) };
   const wallet = { usdg, credit, market, vault };
   let direct = true;
   const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
-  const R = async f => { if (direct) { try { return await within(f(rd), 6000); } catch (e) { console.warn('direct RPC read failed, using the wallet', e); direct = false; } } return f(wallet); };
+  const R = async f => { if (direct) { try { return await within(f(rd), 6000); } catch (e) { console.warn('site RPC read failed, using the wallet', e); direct = false; } } return f(wallet); };
   const go = async p => (await p).wait();
   const spend = async (token, to, a) => { if (await token.allowance(me, to) < BigInt(a)) await go(token.approve(to, a)); };
   const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
