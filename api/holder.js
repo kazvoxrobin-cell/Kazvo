@@ -1,7 +1,7 @@
 import { verifyMessage, isAddress, getAddress } from 'ethers';
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { FREE, catalogue, early } from '../lib/free.js';
-import { used, take, giveBack, quotaStore, kvGet, kvSet } from '../lib/quota.js';
+import { used, take, giveBack, quotaStore, kvGet, kvSet, lpush } from '../lib/quota.js';
 import { TOKEN, TIERS, tierFor, holdings, STAKE_BONUS } from '../lib/holders.js';
 // $KAZVO holder access: holders get free daily lookups from the Pons services, run directly by the
 // demo seller (no escrow, no credits needed). The daily amount grows with the tier the wallet reaches,
@@ -46,6 +46,7 @@ async function run(res, s, service, input, via) {
   if (!q.ok) return res.status(429).json({ error: 'no free lookups left today (UTC)', tier: s.tier, dailyFree: s.dailyFree });
   let result;
   try { result = await fn(input || {}); } catch (e) { await giveBack(s.key).catch(() => {}); return res.status(e.status || 502).json({ error: e.status ? e.message : 'service failed' }); }
+  await lpush('hist:' + s.wallet.toLowerCase(), JSON.stringify({ service, via, at: Math.floor(Date.now() / 1000) })).catch(() => {});
   res.json({ free: true, service, via, earlyAccess: !!early(service), tier: s.tier, leftToday: Math.max(0, s.dailyFree - q.used), result, note: 'Free holder lookup. Runs directly, not through on-chain escrow.' });
 }
 

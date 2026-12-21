@@ -53,3 +53,19 @@ test('free holder services and staker bonus', async () => {
   assert.ok(!Number.isNaN(Date.parse(FREE['token-burns'].earlyUntil)));
   await assert.rejects(FREE['token-burns'].run({ token: 'nope' }), /send/);
 });
+
+test('holder proofs for token gating', async () => {
+  const { Wallet } = await import('ethers');
+  const { proofMessage, encodeProof, decodeProof, checkProof } = await import('../lib/proof.js');
+  const w = Wallet.createRandom(), t = 1797850000;
+  const sig = await w.signMessage(proofMessage(w.address, 'Kazvo holders TG', t));
+  const p = decodeProof(encodeProof(w.address, 'Kazvo holders TG', t, sig));
+  assert.equal(p.address, w.address);
+  assert.equal(checkProof(p, 900, t + 60).ok, true);
+  assert.match(checkProof(p, 900, t + 1000).error, /older/);
+  assert.match(checkProof({ ...p, app: 'Other app' }, 900, t + 60).error, /signature/);
+  assert.equal(decodeProof('kzp_garbage'), null);
+  // same encoding as the browser builds it on /me
+  const browser = 'kzp_' + Buffer.from(JSON.stringify({ a: w.address, f: 'Kazvo holders TG', i: t, s: sig })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  assert.equal(decodeProof(browser).signature, sig);
+});

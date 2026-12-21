@@ -15,7 +15,14 @@ const rank = (a, b) => (score(b) - score(a)) || (big(b.volume) > big(a.volume) ?
 const bst = r => { const x = boost(r.stake ?? r.sellerStake); return x > 1 ? ` <span class="bst">x${x}</span>` : ''; };
 const rating = r => r.good + r.bad ? Math.round(100 * r.good / (r.good + r.bad)) + '%' : '–';
 const stk = r => r.staked ? ' <em class="stk">Staked</em>' : '';
-let data = null, view = 'sellers';
+let data = null, view = 'sellers', stakers = null, stakersBusy = false;
+// Staker board from /api/stakers, loaded the first time its tab opens.
+async function loadStakers() {
+  if (stakersBusy) return; stakersBusy = true;
+  try { const r = await fetch('/api/stakers'); const j = await r.json(); if (r.ok && Array.isArray(j.board)) { stakers = j; if (view === 'stakers') draw(); } else throw 0; }
+  catch { if (view === 'stakers') $('#rows').innerHTML = '<tr><td colspan="8" style="text-align:left">Could not read KazvoStake right now.</td></tr>'; }
+  stakersBusy = false;
+}
 
 function sellers(list) {
   const by = new Map();
@@ -34,6 +41,11 @@ function draw() {
     $('#head').innerHTML = '<tr><th>#</th><th>Seller</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>KAZVO staked</th><th>Score</th></tr>';
     const rows = sellers(data.services);
     $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${addr(r.seller)}${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}${bst(r)}</td><td>${num(score(r), 1)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
+  } else if (view === 'stakers') {
+    $('#head').innerHTML = '<tr><th>#</th><th>Staker</th><th>KAZVO staked</th><th>Share</th><th>Unstaking</th><th>Seller boost</th><th>Counts for tier</th><th>Since</th></tr>';
+    if (!stakers) { $('#rows').innerHTML = '<tr><td colspan="8" style="text-align:left">Reading KazvoStake…</td></tr>'; loadStakers(); return; }
+    const day = t => t ? new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '–';
+    $('#rows').innerHTML = stakers.board.map(r => `<tr><td class="rk">${r.rank}</td><td>${addr(r.wallet)}</td><td>${num(r.staked, 0)}</td><td>${num(r.share, 1)}%</td><td>${r.leaving ? num(r.leaving, 0) : '–'}</td><td>${r.rankBoost > 1 ? 'x' + r.rankBoost : '–'}</td><td>${num(r.countsForTier, 0)}${r.tierFromStakeAlone ? ' <em class="stk">' + esc(r.tierFromStakeAlone) + '</em>' : ''}</td><td>${day(r.since)}</td></tr>`).join('') || '<tr><td colspan="8">No stakers yet. <a href="/stake" style="color:#fff">Be the first</a>.</td></tr>';
   } else {
     $('#head').innerHTML = '<tr><th>#</th><th>Service</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>Price</th><th>Score</th></tr>';
     const rows = data.services.filter(s => s.active).map(s => ({ ...s, staked: s.staked ? 1 : 0 })).sort(rank);
