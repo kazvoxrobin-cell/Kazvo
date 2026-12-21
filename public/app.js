@@ -52,13 +52,13 @@ document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; 
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
   try { await fn(); toast(done); } catch (e) { const m = String(e.reason || e.shortMessage || e.message), k = Object.keys(WHY).find(k => m.includes(k)); toast(k ? WHY[k] : 'That did not go through: ' + m, true); }
-  busy = false; await draw().catch(() => toast('Could not read the network. Reload to try again.', true));
+  busy = false; await draw().catch(e => { console.warn(e); if (api.me) $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Connected, but the network did not answer. Pull to refresh in a moment.', true); });
 }
 const dollars = v => { const n = usd(Number(String(v).replace(',', '.'))); if (!(n > 0)) throw new Error('BAD_AMOUNT'); return n; };
 document.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const id = +b.dataset.id;
   if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); return draw(); }
-  if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); }, 'Wallet connected.'); }
+  if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
   const acts = { setup: [async () => { if (!S.account) await api.openAccount('scout', '0x0000000000000000000000000000000000000001', usd(0.02), usd(1)); await api.mint(usd(10)); await api.fund(usd(5)); }, 'Demo agent ready. Buy any call up to $0.02.'],
     buy: [async () => { const s = S.services.find(s => s.id === id), r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } },
       S.mode === 'chain' ? 'Paid and answered. The result is in the Calls tab.' : 'Call opened. Payment is held. See the Calls tab.'], pause: [() => api.setRules({ paused: !S.account.paused }), S.account?.paused ? 'Agent resumed.' : 'Agent paused.'],

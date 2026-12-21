@@ -38,29 +38,43 @@ export async function createChain(cfg) {
   const at = (name, addr) => new E.Contract(addr, A[name].abi, signer);
   const usdg = at('TestUSDG', cfg.usdg), credit = at('KazvoCredit', cfg.credit), market = at('KazvoMarket', cfg.market),
     vault = cfg.vault && at('KazvoVault', cfg.vault), strat = cfg.strategy && at('TestStrategy', cfg.strategy);
+  // Reads go straight to the chain's RPC, which is much faster than asking through a phone wallet.
+  // If the browser cannot reach the RPC, reads fall back to the wallet. Writes always go through the wallet.
+  const rpc = new E.JsonRpcProvider(cfg.rpc, cfg.chainId, { staticNetwork: true });
+  const view = (name, addr) => addr && new E.Contract(addr, A[name].abi, rpc);
+  const rd = { usdg: view('TestUSDG', cfg.usdg), credit: view('KazvoCredit', cfg.credit), market: view('KazvoMarket', cfg.market), vault: view('KazvoVault', cfg.vault) };
+  const wallet = { usdg, credit, market, vault };
+  let direct = true;
+  const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  const R = async f => { if (direct) { try { return await within(f(rd), 6000); } catch (e) { console.warn('direct RPC read failed, using the wallet', e); direct = false; } } return f(wallet); };
   const go = async p => (await p).wait();
   const spend = async (token, to, a) => { if (await token.allowance(me, to) < BigInt(a)) await go(token.approve(to, a)); };
   const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
   let accountId = 0;
+  // The newest 100 accounts, read 20 at a time, newest first.
   async function findAccount() {
     if (accountId) return;
-    for (const id of last(n(await market.accountCount()), 100)) if ((await market.getAccount(id)).owner === me) { accountId = id; return; }
+    const ids = last(n(await R(c => c.market.accountCount())), 100);
+    for (let i = 0; i < ids.length && !accountId; i += 20) {
+      const part = ids.slice(i, i + 20), owners = await R(c => Promise.all(part.map(id => c.market.getAccount(id).then(a => a.owner))));
+      const k = owners.findIndex(o => o === me); if (k >= 0) accountId = part[k];
+    }
   }
   return {
+    me,
     async state() {
       await findAccount();
-      const [u, c, sc, cc, pos, y] = await Promise.all([usdg.balanceOf(me), credit.balanceOf(me), market.serviceCount(), market.callCount(), vault ? vault.positions(me) : { principal: 0 }, vault ? vault.claimable(me) : 0]);
+      const [u, c, sc, cc, pos, y] = await R(k => Promise.all([k.usdg.balanceOf(me), k.credit.balanceOf(me), k.market.serviceCount(), k.market.callCount(), k.vault ? k.vault.positions(me) : { principal: 0 }, k.vault ? k.vault.claimable(me) : 0]));
       const ids = last(n(sc), 50).reverse();
-      const services = (await Promise.all(ids.map(i => market.getService(i)))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
+      const services = (await R(k => Promise.all(ids.map(i => k.market.getService(i))))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
         seller: s.seller === me ? 'you' : s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
       const mineSvc = new Set(services.filter(s => s.seller === 'you').map(s => s.id));
       const cids = last(n(cc), 25);
-      const calls = (await Promise.all(cids.map(i => market.getCall(i)))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated,
+      const calls = (await R(k => Promise.all(cids.map(i => k.market.getCall(i))))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated,
         mine: !!accountId && n(x.accountId) === accountId, selling: mineSvc.has(n(x.serviceId)) })).filter(x => x.mine || x.selling);
       let account = null;
       if (accountId) {
-        const a = await market.getAccount(accountId), today = Math.floor(Date.now() / 864e5);
-        const ok = await Promise.all(ids.map(i => market.allowed(accountId, i)));
+        const [a, ok] = await R(k => Promise.all([k.market.getAccount(accountId), Promise.all(ids.map(i => k.market.allowed(accountId, i)))])), today = Math.floor(Date.now() / 864e5);
         account = { id: accountId, name: a.name, agentKey: a.agentKey, balance: n(a.balance), perCall: n(a.perCall), dailyCap: n(a.dailyCap), spent: n(a.day) === today ? n(a.spent) : 0, paused: a.paused, allowlistOnly: a.allowlistOnly, allowed: ids.filter((_, i) => ok[i]) };
       }
       return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, account, principal: n(pos.principal), earned: n(y) };
