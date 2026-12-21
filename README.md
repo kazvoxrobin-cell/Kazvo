@@ -1,6 +1,7 @@
 # Kazvo
 
 [![CI](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml/badge.svg)](https://github.com/kazvoxrobin-cell/Kazvo/actions/workflows/ci.yml)
+[![Kazvo on HEY Research Lab](https://heyresearch.xyz/api/badge/kazvo)](https://heyresearch.xyz/project/kazvo?utm_source=badge&utm_medium=readme)
 
 The API market for AI agents, live on **Robinhood Chain mainnet** (chain ID 4663).
 
