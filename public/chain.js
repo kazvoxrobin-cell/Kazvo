@@ -53,28 +53,36 @@ export async function createChain(cfg, opts = {}) {
   const go = async p => (await p).wait();
   const spend = async (token, to, a) => { if (await token.allowance(me, to) < BigInt(a)) await go(token.approve(to, a)); };
   const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);
-  let accountId = 0;
-  // The newest 100 accounts, read 20 at a time, newest first.
-  async function findAccount() {
-    if (accountId) return;
-    const ids = last(n(await R(c => c.market.accountCount())), 100);
-    for (let i = 0; i < ids.length && !accountId; i += 20) {
-      const part = ids.slice(i, i + 20), owners = await R(c => Promise.all(part.map(id => c.market.getAccount(id).then(a => a.owner))));
-      const k = owners.findIndex(o => o === me); if (k >= 0) accountId = part[k];
-    }
+  // A wallet can own several agent accounts. All of them are found by reading the accounts (newest 300,
+  // 100 per batch); the one picked in the Agent tab is remembered on this device.
+  let accountId = 0, mine = [];
+  const pickKey = 'kazvo-agent:' + me.toLowerCase();
+  const saved = () => { try { return Number(localStorage.getItem(pickKey)) || 0; } catch { return 0; } };
+  const pick = id => { accountId = id; try { localStorage.setItem(pickKey, String(id)); } catch {} };
+  async function inBatches(ids, read) { const out = []; for (let i = 0; i < ids.length; i += 100) { const part = ids.slice(i, i + 100); out.push(...await R(k => Promise.all(part.map(id => read(k, id))))); } return out; }
+  async function findAccounts() {
+    const ids = last(n(await R(c => c.market.accountCount())), 300);
+    const owners = await inBatches(ids, (k, id) => k.market.getAccount(id).then(a => a.owner));
+    mine = ids.filter((_, i) => owners[i] === me);
+    if (!mine.includes(accountId)) pick(mine.includes(saved()) ? saved() : mine[0] || 0);
   }
+  const findAccount = async () => { if (!accountId) await findAccounts(); };
   return {
     me,
     async state() {
-      await findAccount();
+      await findAccounts();
       const [u, c, sc, cc, pos, y] = await R(k => Promise.all([k.usdg.balanceOf(me), k.credit.balanceOf(me), k.market.serviceCount(), k.market.callCount(), k.vault ? k.vault.positions(me) : { principal: 0 }, k.vault ? k.vault.claimable(me) : 0]));
       const ids = last(n(sc), 50).reverse();
       const services = (await R(k => Promise.all(ids.map(i => k.market.getService(i))))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
         seller: s.seller === me ? 'you' : s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
       const mineSvc = new Set(services.filter(s => s.seller === 'you').map(s => s.id));
-      const cids = last(n(cc), 25);
-      const calls = (await R(k => Promise.all(cids.map(i => k.market.getCall(i))))).map((x, i) => ({ id: cids[i], serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated,
-        mine: !!accountId && n(x.accountId) === accountId, selling: mineSvc.has(n(x.serviceId)) })).filter(x => x.mine || x.selling);
+      // The newest 300 calls: enough for every agent's history and the Calls tab.
+      const cids = last(n(cc), 300), mineSet = new Set(mine);
+      const all = (await inBatches(cids, (k, i) => k.market.getCall(i))).map((x, i) => ({ id: cids[i], accountId: n(x.accountId), serviceId: n(x.serviceId), price: n(x.price), openedAt: n(x.openedAt), deliverBy: n(x.deliverBy), status: STATUS[n(x.status)], rated: x.rated,
+        mine: mineSet.has(n(x.accountId)), selling: mineSvc.has(n(x.serviceId)) }));
+      const calls = all.filter(x => x.mine || x.selling).slice(0, 50);
+      const history = all.filter(x => accountId && x.accountId === accountId);
+      const accounts = (await inBatches(mine, (k, id) => k.market.getAccount(id))).map((a, i) => ({ id: mine[i], name: a.name, balance: n(a.balance), paused: a.paused }));
       let account = null;
       if (accountId) {
         const a = await R(k => k.market.getAccount(accountId)), today = Math.floor(Date.now() / 864e5);
@@ -82,9 +90,17 @@ export async function createChain(cfg, opts = {}) {
         const ok = a.allowlistOnly ? await R(k => Promise.all(ids.map(i => k.market.allowed(accountId, i)))) : ids.map(() => false);
         account = { id: accountId, name: a.name, agentKey: a.agentKey, balance: n(a.balance), perCall: n(a.perCall), dailyCap: n(a.dailyCap), spent: n(a.day) === today ? n(a.spent) : 0, paused: a.paused, allowlistOnly: a.allowlistOnly, allowed: ids.filter((_, i) => ok[i]) };
       }
-      return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, account, principal: n(pos.principal), earned: n(y) };
+      return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, history, accounts, account, principal: n(pos.principal), earned: n(y) };
     },
-    async openAccount(name, key, per, day) { if (!E.isAddress(key)) throw new Error('BAD_KEY'); await go(market.openAccount(name, key, per, day)); await findAccount(); },
+    async openAccount(name, key, per, day) {
+      if (!E.isAddress(key)) throw new Error('BAD_KEY');
+      const rc = await go(market.openAccount(name, key, per, day));
+      const ev = rc.logs.map(l => { try { return market.interface.parseLog(l); } catch { return null; } }).find(l => l?.name === 'AccountOpened');
+      if (ev) pick(n(ev.args.accountId)); await findAccounts();
+      return accountId;
+    },
+    selectAccount(id) { if (mine.includes(+id)) pick(+id); },
+    newKey() { const w = E.Wallet.createRandom(); return { address: w.address, privateKey: w.privateKey }; },
     async setRules(r) { const a = await market.getAccount(accountId), v = k => k in r ? r[k] : a[k]; await go(market.setRules(accountId, v('agentKey'), v('perCall'), v('dailyCap'), v('paused'), v('allowlistOnly'))); },
     async setAllowed(id, ok) { await go(market.setAllowed(accountId, id, ok)); },
     async faucet() { await go(usdg.faucet()); },
