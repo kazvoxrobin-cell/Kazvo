@@ -74,7 +74,9 @@ export async function createChain(cfg) {
         mine: !!accountId && n(x.accountId) === accountId, selling: mineSvc.has(n(x.serviceId)) })).filter(x => x.mine || x.selling);
       let account = null;
       if (accountId) {
-        const [a, ok] = await R(k => Promise.all([k.market.getAccount(accountId), Promise.all(ids.map(i => k.market.allowed(accountId, i)))])), today = Math.floor(Date.now() / 864e5);
+        const a = await R(k => k.market.getAccount(accountId)), today = Math.floor(Date.now() / 864e5);
+        // The per-service allowlist only matters when it is switched on, so skip those reads otherwise.
+        const ok = a.allowlistOnly ? await R(k => Promise.all(ids.map(i => k.market.allowed(accountId, i)))) : ids.map(() => false);
         account = { id: accountId, name: a.name, agentKey: a.agentKey, balance: n(a.balance), perCall: n(a.perCall), dailyCap: n(a.dailyCap), spent: n(a.day) === today ? n(a.spent) : 0, paused: a.paused, allowlistOnly: a.allowlistOnly, allowed: ids.filter((_, i) => ok[i]) };
       }
       return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, account, principal: n(pos.principal), earned: n(y) };

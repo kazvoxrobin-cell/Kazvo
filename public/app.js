@@ -35,8 +35,16 @@ const views = {
   calls: () => answerBox() + (S.calls.length ? S.calls.map(c => { if (answer && String(c.id) === String(answer.callId) && c.status === 'Open') c = { ...c, status: 'Delivered', mine: true }; // the wallet's node can lag a block behind the delivery
     const s = S.services.find(s => s.id === c.serviceId), late = Date.now() / 1000 > c.deliverBy; return `<div class="panel call"><span class="code">#${c.id}</span><div><h3>${esc(s?.name || 'Service ' + c.serviceId)}</h3><p class="st ${c.status}">${c.status === 'Open' ? (late ? 'Deadline missed, refund available' : 'Payment held, waiting for seller') : c.status}</p></div><span class="price">${f(c.price)}</span><div class="row">${c.status === 'Open' && late ? `<button data-do="refund" data-id="${c.id}">Refund</button>` : ''}${c.status === 'Open' && !late && (c.selling || S.mode === 'demo') ? `<button data-do="deliver" data-id="${c.id}">${c.selling ? 'Deliver' : 'Simulate delivery'}</button>` : ''}${c.status === 'Delivered' && c.mine && !c.rated ? `<button class="ghost" data-do="good" data-id="${c.id}">Good</button><button class="ghost" data-do="bad" data-id="${c.id}">Bad</button>` : ''}</div></div>`; }).join('') : empty('No calls yet', S.mode === 'live' ? 'Calls bought on the market will show up here.' : 'Calls your agent buys will show up here.', '<button data-tab="market">Browse services</button>'))
 };
-async function draw() {
-  S = await api.state(); const demo = S.mode === 'demo';
+// draw() reads fresh state and renders. Switching tabs only renders the state already loaded, so it is
+// instant; the data refreshes quietly in the background when it is older than 15 seconds.
+let loadedAt = 0, refreshing = null;
+async function draw() { S = await api.state(); loadedAt = Date.now(); render(); }
+function refreshSoon() {
+  if (refreshing || Date.now() - loadedAt < 15000) return;
+  refreshing = api.state().then(x => { S = x; loadedAt = Date.now(); if (!busy) render(); }).catch(e => console.warn('refresh', e)).finally(() => { refreshing = null; });
+}
+function render() {
+  const demo = S.mode === 'demo';
   const live = S.mode === 'live';
   $('#net').innerHTML = live ? `<b>${esc(cfg.name || 'Robinhood Chain')} mainnet</b>Live market, read-only until you connect.` : demo ? '<b>Sandbox</b>Play money, nothing on-chain.' : `<b>${esc(cfg.name || 'Robinhood Chain')}</b>Real USDG. Start with small amounts.`;
   $('#note').textContent = live ? `Live data from ${cfg.name || 'Robinhood Chain'} mainnet. Contracts not audited yet. Start with small amounts.` : demo ? 'Sandbox. Play money, resets when you reload. Nothing here is on-chain.' : `${cfg.name || 'Robinhood Chain'}. Real USDG, contracts not audited yet. Start with small amounts.`;
@@ -57,7 +65,7 @@ async function run(fn, done) {
 const dollars = v => { const n = usd(Number(String(v).replace(',', '.'))); if (!(n > 0)) throw new Error('BAD_AMOUNT'); return n; };
 document.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const id = +b.dataset.id;
-  if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); return draw(); }
+  if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); render(); return refreshSoon(); }
   if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
   const acts = { setup: [async () => { if (!S.account) await api.openAccount('scout', '0x0000000000000000000000000000000000000001', usd(0.02), usd(1)); await api.mint(usd(10)); await api.fund(usd(5)); }, 'Demo agent ready. Buy any call up to $0.02.'],
     buy: [async () => { const s = S.services.find(s => s.id === id), r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } },
