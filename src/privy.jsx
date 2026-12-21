@@ -22,7 +22,9 @@ function mount(cfg) {
   const chain = defineChain({
     id: cfg.chainId, name: cfg.name || 'Robinhood Chain',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [cfg.rpc] } },
+    // Privy's own reads go through this site's read-only relay: phone browsers often cannot reach the
+    // chain's RPC directly ("Load failed"). Wallet apps still get the public RPC when the network is added.
+    rpcUrls: { default: { http: [location.origin + '/api/rpc'] } },
     blockExplorers: { default: { name: 'Explorer', url: cfg.explorer } }
   });
   const el = document.createElement('div'); document.body.append(el);

@@ -49,3 +49,21 @@ export function autoConnect() {
   if (!remembered() || walletOff()) return Promise.resolve(null);
   return connectWallet({ silent: true }).catch(() => null);
 }
+
+/** Wrap an ethers signer so it only signs and sends: gas estimates and receipts go through `read` (the site's
+ *  relay), never through the wallet, since some phone wallets cannot read the chain ("Load failed"). */
+export function relaySigner(signer, read) {
+  return new Proxy(signer, {
+    get(t, k) {
+      if (k === 'provider') return read;
+      if (k === 'estimateGas') return async tx => read.estimateGas({ ...tx, from: await t.getAddress() });
+      if (k === 'sendTransaction') return async tx => {
+        const from = await t.getAddress();
+        const gasLimit = tx.gasLimit ?? (await read.estimateGas({ ...tx, from })) * 13n / 10n;
+        const hash = await t.sendUncheckedTransaction({ ...tx, from, gasLimit });
+        return { hash, wait: () => read.waitForTransaction(hash, 1, 180000) };
+      };
+      const v = t[k]; return typeof v === 'function' ? v.bind(t) : v;
+    }
+  });
+}

@@ -60,8 +60,13 @@ export async function createChain(cfg, opts = {}) {
     let gas = null;
     try { gas = await rpc.estimateGas({ from: me, to, data }); }
     catch (e) { const r = reasonOf(c, e); if (r) throw new Error(r); }
-    const tx = await c[method](...args, gas ? { gasLimit: gas * 13n / 10n } : {});
-    return tx.wait();
+    // Hand the wallet a complete transaction and only ask it to sign and send. Everything else (gas, nonce
+    // checks, waiting for the receipt) goes through the site's relay, because some phone wallets cannot read
+    // the chain themselves ("Load failed").
+    const hash = await signer.sendUncheckedTransaction({ to, data, gasLimit: gas ? gas * 13n / 10n : 600000n });
+    const rc = await rpc.waitForTransaction(hash, 1, 180000);
+    if (rc && rc.status === 0) throw new Error('REVERTED');
+    return rc;
   };
   const spend = async (token, to, a) => { if (await token.allowance(me, to) < BigInt(a)) await go(token, 'approve', to, a); };
   const last = (total, max) => Array.from({ length: Math.min(total, max) }, (_, i) => total - i);

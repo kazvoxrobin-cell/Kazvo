@@ -1,5 +1,5 @@
 // Stake KAZVO from the browser wallet. Addresses are fixed here on purpose: no URL parameter can change them.
-import { connectWallet, autoConnect } from '/wallet.js';
+import { connectWallet, autoConnect, relaySigner } from '/wallet.js';
 import { BrowserProvider, JsonRpcProvider, Contract, formatUnits, parseUnits, getAddress } from '/vendor/ethers.min.js';
 
 const CHAIN = { id: 4663, hex: '0x1237', name: 'Robinhood Chain', rpc: 'https://rpc.mainnet.chain.robinhood.com', explorer: 'https://robinhoodchain.blockscout.com' };
@@ -73,7 +73,7 @@ async function connect(silent = false) {
     if (!w) return;
     eth = w.provider; me = getAddress(w.address);
     $('#who').textContent = 'Connected ' + short(me); $('#connect').textContent = short(me);
-    signer = await new BrowserProvider(eth, CHAIN.id).getSigner();
+    signer = relaySigner(await new BrowserProvider(eth, CHAIN.id).getSigner(), read);
     if (eth === window.ethereum) { eth.on?.('accountsChanged', () => location.reload()); eth.on?.('chainChanged', () => location.reload()); }
     await refresh();
   } catch (e) {
@@ -89,7 +89,8 @@ async function run(label, steps) {
       log(`${name}: confirm in your wallet…`);
       const tx = await send();
       log(`${name}: sent, waiting… ${txLink(tx.hash, 'view')}`);
-      const rc = await tx.wait();
+      // Wait through the site's relay, not the wallet: some phone wallets cannot read the chain.
+      const rc = await read.waitForTransaction(tx.hash, 1, 180000).catch(() => null) || await tx.wait();
       if (rc.status !== 1) throw new Error('reverted');
       log(`${name}: done ✓ ${txLink(tx.hash, 'view')}`);
     }
