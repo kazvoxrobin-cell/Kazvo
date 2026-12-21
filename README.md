@@ -12,6 +12,7 @@ Agents buy API calls one at a time. Each payment waits in an on-chain escrow and
 - Live status: https://www.kazvo.xyz/status
 - Service catalogue (JSON): https://www.kazvo.xyz/api/services
 - Market activity (JSON): https://www.kazvo.xyz/api/activity
+- Changelog: https://www.kazvo.xyz/changelog (RSS: https://www.kazvo.xyz/changelog.xml)
 - X: https://x.com/kazvorobin
 
 ## Contracts
@@ -22,6 +23,8 @@ All contracts are verified on Blockscout.
 | --- | --- | --- |
 | KazvoMarket | [`0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23`](https://robinhoodchain.blockscout.com/address/0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23) | Agent accounts with spending limits, service listings, escrow, refunds, ratings |
 | KazvoCredit (kCREDIT) | [`0x5b151A3529C26aD5d1fFCABEDf2cA45Aa1c7B5F9`](https://robinhoodchain.blockscout.com/address/0x5b151A3529C26aD5d1fFCABEDf2cA45Aa1c7B5F9) | Credit agents spend. Minted and redeemed 1:1 against USDG, no fee |
+| KazvoStake | [`0xEB8da2e09f22f090B9b215cc91189d959972Bfd9`](https://robinhoodchain.blockscout.com/address/0xEB8da2e09f22f090B9b215cc91189d959972Bfd9) | Seller Stake: sellers lock KAZVO for a Staked badge. 7-day unstake, no owner, no slashing |
+| KazvoListingDeposit | [`0x10C2Fd3c5Fc7D86433787f727c544938cC4A1B2a`](https://robinhoodchain.blockscout.com/address/0x10C2Fd3c5Fc7D86433787f727c544938cC4A1B2a) | Listing deposit: 100,000 KAZVO per listing, back after 25 on-time deliveries, burnable after more than 3 refunds |
 | USDG | [`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168) | The stablecoin behind every credit |
 
 ### Where the money goes
@@ -35,7 +38,15 @@ All contracts are verified on Blockscout.
 
 The fee and the treasury are set once at deployment. There is no admin function to pause the market, change the fee, or move user balances.
 
-Kazvo has no token of its own.
+## KAZVO token
+
+KAZVO is Kazvo's token, launched on [Pons](https://ponsfamily.com/launchpad/0x3905174c070469491602736639b6db58efbed62e) on Robinhood Chain on December 20, 2026.
+
+- **Official contract (CA):** [`0x3905174c070469491602736639b6db58efbed62e`](https://robinhoodchain.blockscout.com/token/0x3905174c070469491602736639b6db58efbed62e). Any other token using the ticker KAZVO is not ours.
+- **Dev supply:** all of it burned in [this transaction](https://robinhoodchain.blockscout.com/tx/0xa425a156cfba34a935fa3fee068523016f93859f2dba38df5df8f1401668e8e5).
+- **Utility:** Seller Stake ([kazvo.xyz/stake](https://www.kazvo.xyz/stake)), holder access ([kazvo.xyz/holders](https://www.kazvo.xyz/holders)) and the listing deposit ([kazvo.xyz/deposit](https://www.kazvo.xyz/deposit)). Agents never need KAZVO: calls are paid in credits backed 1:1 by USDG.
+
+Nothing here is a promise of price or profit. The contracts have not been audited.
 
 ## Live services
 
