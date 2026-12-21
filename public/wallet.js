@@ -56,6 +56,8 @@ export function relaySigner(signer, read) {
   return new Proxy(signer, {
     get(t, k) {
       if (k === 'provider') return read;
+      if (k === 'call') return async tx => read.call({ ...tx, from: tx.from ?? await t.getAddress() });
+      if (k === 'resolveName') return n => read.resolveName(n);
       if (k === 'estimateGas') return async tx => read.estimateGas({ ...tx, from: await t.getAddress() });
       if (k === 'sendTransaction') return async tx => {
         const from = await t.getAddress();

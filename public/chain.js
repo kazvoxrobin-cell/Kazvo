@@ -37,13 +37,16 @@ export async function connectWallet(cfg, { silent = false } = {}) {
 export async function createChain(cfg, opts = {}) {
   const { E, signer, me } = await connectWallet(cfg, opts);
   const A = await (await fetch('/artifacts.json')).json();
-  const at = (name, addr) => new E.Contract(addr, A[name].abi, signer);
+  // Contracts used for writes are bound to the relay too: go() only takes their address and encoding from
+  // them and asks the wallet to sign and send. Any read on them (allowance, positions) then also goes through
+  // the relay, never through the phone wallet ("Load failed").
+  const rpc = new E.JsonRpcProvider(new URL('/api/rpc', location.origin).href, cfg.chainId, { staticNetwork: true });
+  const at = (name, addr) => new E.Contract(addr, A[name].abi, rpc);
   const usdg = at('TestUSDG', cfg.usdg), credit = at('KazvoCredit', cfg.credit), market = at('KazvoMarket', cfg.market),
     vault = cfg.vault && at('KazvoVault', cfg.vault), strat = cfg.strategy && at('TestStrategy', cfg.strategy);
   // Reads go to the chain through this site, which is much faster than asking through a phone wallet.
   // If that fails, reads fall back to the wallet. Writes always go through the wallet.
   // Through this site's read-only relay (/api/rpc), which works from any phone browser.
-  const rpc = new E.JsonRpcProvider(new URL('/api/rpc', location.origin).href, cfg.chainId, { staticNetwork: true });
   const view = (name, addr) => addr && new E.Contract(addr, A[name].abi, rpc);
   const rd = { usdg: view('TestUSDG', cfg.usdg), credit: view('KazvoCredit', cfg.credit), market: view('KazvoMarket', cfg.market), vault: view('KazvoVault', cfg.vault) };
   const wallet = { usdg, credit, market, vault };
