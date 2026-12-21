@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), all = s => document.querySelectorAll(s
 const f = n => '$' + (n / 1e6).toFixed(n % 1000 ? 5 : 3), wait = t => new Promise(r => setTimeout(r, t));
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 try { start($('#k3d')); } catch (e) { console.warn('3D off', e.message); }
-const bar = () => $('.top').classList.toggle('on', scrollY > 40); addEventListener('scroll', bar, { passive: true }); bar();
+// The navbar's scroll state lives in nav.js.
 
 const CODE = {
   sell: `import { sell, bad } from './seller.mjs'
