@@ -35,7 +35,7 @@
       ['/me', 'user', 'My KAZVO', 'Your tier, stake, votes and holder proof'],
       ['/holders', 'key', 'Holder access', 'Free daily lookups by tier, API key'],
       ['/vote', 'vote', 'Vote', 'Holders choose what ships next'],
-      ['/leaderboard', 'chart', 'Leaderboard', 'Sellers, services and stakers']] },
+      ['/leaderboard', 'chart', 'Leaderboard', 'Sellers, services, stakers, holders']] },
     { label: 'Developers', items: [
       ['/docs', 'book', 'Docs', 'Buy, sell and the HTTP 402 flow'],
       ['/changelog', 'code', 'Changelog', 'Everything shipped, newest first'],

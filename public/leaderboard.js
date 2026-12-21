@@ -15,7 +15,14 @@ const rank = (a, b) => (score(b) - score(a)) || (big(b.volume) > big(a.volume) ?
 const bst = r => { const x = boost(r.stake ?? r.sellerStake); return x > 1 ? ` <span class="bst">x${x}</span>` : ''; };
 const rating = r => r.good + r.bad ? Math.round(100 * r.good / (r.good + r.bad)) + '%' : '–';
 const stk = r => r.staked ? ' <em class="stk">Staked</em>' : '';
-let data = null, view = 'sellers', stakers = null, stakersBusy = false;
+let data = null, view = 'sellers', stakers = null, stakersBusy = false, holders = null, holdersBusy = false;
+// Holder board from /api/holderboard, loaded the first time its tab opens.
+async function loadHolders() {
+  if (holdersBusy) return; holdersBusy = true;
+  try { const r = await fetch('/api/holderboard'); const j = await r.json(); if (r.ok && Array.isArray(j.board)) { holders = j; if (view === 'holders') draw(); } else throw 0; }
+  catch { if (view === 'holders') $('#rows').innerHTML = '<tr><td colspan="6" style="text-align:left">Could not read the holder list right now.</td></tr>'; }
+  holdersBusy = false;
+}
 // Staker board from /api/stakers, loaded the first time its tab opens.
 async function loadStakers() {
   if (stakersBusy) return; stakersBusy = true;
@@ -41,6 +48,11 @@ function draw() {
     $('#head').innerHTML = '<tr><th>#</th><th>Seller</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>KAZVO staked</th><th>Score</th></tr>';
     const rows = sellers(data.services);
     $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${addr(r.seller)}${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}${bst(r)}</td><td>${num(score(r), 1)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
+  } else if (view === 'holders') {
+    $('#head').innerHTML = '<tr><th>#</th><th>Holder</th><th>In wallet</th><th>Staked</th><th>Counted</th><th>Tier</th></tr>';
+    if (!holders) { $('#rows').innerHTML = '<tr><td colspan="6" style="text-align:left">Reading KAZVO holders…</td></tr>'; loadHolders(); return; }
+    $('#rows').innerHTML = holders.board.map(r => `<tr><td class="rk">${r.rank}</td><td>${addr(r.wallet)}${r.team ? ' <em class="stk">TEAM</em>' : ''}</td><td>${num(r.held, 0)}</td><td>${r.staked ? num(r.staked, 0) : '–'}</td><td>${num(r.counted, 0)}</td><td>${r.tier ? '<em class="stk">' + esc(r.tier.toUpperCase()) + '</em>' : '–'}</td></tr>`).join('') || '<tr><td colspan="6">No holders yet.</td></tr>';
+    $('#rows').insertAdjacentHTML('beforeend', `<tr><td colspan="6" style="text-align:left;color:var(--soft)">${holders.wallets} wallets. Counted = wallet + ${holders.stakeBonus} x staked. Pools and other contracts (${holders.contractsLeftOut}) and the burn address are left out.</td></tr>`);
   } else if (view === 'stakers') {
     $('#head').innerHTML = '<tr><th>#</th><th>Staker</th><th>KAZVO staked</th><th>Share</th><th>Unstaking</th><th>Seller boost</th><th>Counts for tier</th><th>Since</th></tr>';
     if (!stakers) { $('#rows').innerHTML = '<tr><td colspan="8" style="text-align:left">Reading KazvoStake…</td></tr>'; loadStakers(); return; }
