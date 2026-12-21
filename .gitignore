@@ -4,3 +4,5 @@ cache
 public/vendor
 public/artifacts.json
 public/privy.js
+kazvo-stake-verify-*.json
+kazvo-deposit-verify-*.json

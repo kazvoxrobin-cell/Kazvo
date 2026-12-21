@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), all = s => document.querySelectorAll(s
 const f = n => '$' + (n / 1e6).toFixed(n % 1000 ? 5 : 3), wait = t => new Promise(r => setTimeout(r, t));
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 try { start($('#k3d')); } catch (e) { console.warn('3D off', e.message); }
-const bar = () => $('.top').classList.toggle('on', scrollY > 40); addEventListener('scroll', bar, { passive: true }); bar();
+// The navbar's scroll state lives in nav.js.
 
 const CODE = {
   sell: `import { sell, bad } from './seller.mjs'
@@ -65,12 +65,14 @@ function flow(v) {
 $('#seg').onclick = e => { const b = e.target.closest('button'); if (b) flow(b.dataset.v); };
 flow('ok');
 
+// Staked sellers first (most KAZVO at stake first), then by listing id. Both lists below must use this same order.
+const rank = (a, b) => (Number(!!b.staked) - Number(!!a.staked)) || (BigInt(b.sellerStake || 0) > BigInt(a.sellerStake || 0) ? 1 : BigInt(b.sellerStake || 0) < BigInt(a.sellerStake || 0) ? -1 : 0) || a.id - b.id;
 // The live market's services, so the samples match what agents can really buy. Falls back to examples offline.
 async function liveList() {
   try {
     const [r, c] = await Promise.all([fetch('/api/services').then(r => r.json()), fetch('/config.json').then(r => r.json())]);
     const about = u => { try { return c.services?.[new URL(u).pathname]?.about; } catch {} };
-    const l = r.services.filter(s => s.active).sort((a, b) => a.id - b.id).map(s => [s.name, about(s.endpoint) || 'Listed on Kazvo', s.price / 1e6]);
+    const l = r.services.filter(s => s.active).sort(rank).map(s => [s.name, about(s.endpoint) || 'Listed on Kazvo', s.price / 1e6]);
     return l.length ? l : undefined;
   } catch { return undefined; }
 }
@@ -92,10 +94,11 @@ async function liveList() {
   } catch (e) { console.warn('explorer logs', e.message); }
   const make = () => createDemo(undefined, list);
   const d = make(); const { services } = await d.state();
-  const real = (raw?.services || []).filter(s => s.active).sort((a, b) => a.id - b.id);
+  const real = (raw?.services || []).filter(s => s.active).sort(rank);
   const ids = real.length === services.length ? real.map(s => s.id) : services.map(s => s.id);
   const link = (tx, label) => tx ? `<a href="${EXP}/tx/${tx}" target="_blank" rel="noopener" style="color:inherit">${label}</a>` : label;
-  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
+  const kz = v => { const n = Number(BigInt(v) / 10n ** 14n) / 1e4; return n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 4 : 0 }) + ' KAZVO'; };
+  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}${real[k]?.staked ? '<em class="stk" title="Seller has KAZVO staked">Staked</em>' : ''}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
   $('#slots').onclick = e => {
     const b = e.target.closest('.slot'); if (!b) return;
     all('.slot').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -105,6 +108,7 @@ async function liveList() {
     line('A' + id + ' ' + s.name, f(s.price) + ' a call');
     line('Seller gets', f(s.price - fee)); line('Marketplace fee', f(fee));
     line('Delivered on-chain', r ? r.delivered + (r.refunded ? ', ' + r.refunded + ' refunded' : '') : 'n/a');
+    if (r && r.sellerStake != null) line('Seller stake', r.staked ? kz(r.sellerStake) : 'Not staked');
     const c = act?.latest?.find(x => x.serviceId === id);
     if (c) line('Latest call', link(c.tx.delivered || c.tx.opened, '#' + c.id + ' ' + c.status.toLowerCase()));
     t.insertAdjacentHTML('beforeend', `<p class="end">Read from the market contract on Robinhood Chain. <a href="/app" style="color:inherit">Buy this call in the app</a>.</p>`);
