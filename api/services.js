@@ -2,6 +2,10 @@ import { Contract } from 'ethers';
 import { market } from '../lib/market.js';
 // KazvoStake on Robinhood Chain: sellers lock KAZVO here. No owner, 7-day unstake.
 const STAKE = process.env.STAKE_ADDRESS || '0xEB8da2e09f22f090B9b215cc91189d959972Bfd9';
+// KazvoListingDeposit: a per-listing KAZVO deposit, back after 25 on-time deliveries, burnable after more than 3 refunds.
+const DEPOSIT = process.env.DEPOSIT_ADDRESS || '0x10C2Fd3c5Fc7D86433787f727c544938cC4A1B2a';
+const DEP_ABI = ['function status(uint256) view returns (bool active, uint256 deliveredSince, uint256 refundedSince, bool earned, bool unlocked, bool claimable, bool burnable)',
+  'function deposits(uint256) view returns (address depositor, uint128 amount, uint64 since, uint64 delivered0, uint64 refunded0)', 'function amount() view returns (uint256)', 'function deliveriesToReturn() view returns (uint64)', 'function maxRefunds() view returns (uint64)'];
 // Machine-readable catalogue so agents can discover what is for sale.
 export default async (req, res) => {
   try {
@@ -13,10 +17,21 @@ export default async (req, res) => {
     const sellers = [...new Set(all.map(s => s.seller))];
     const stakes = Object.fromEntries(await Promise.all(sellers.map(async a => [a, await st.stakeOf(a).catch(() => null)])));
     const totalStaked = await st.totalStaked().then(String).catch(() => null);
+    // Each listing's deposit. null when it cannot be read.
+    const dc = new Contract(DEPOSIT, DEP_ABI, m.runner);
+    const [depAmount, depReturn, depRefunds] = await Promise.all([dc.amount().then(String).catch(() => null), dc.deliveriesToReturn().then(Number).catch(() => null), dc.maxRefunds().then(Number).catch(() => null)]);
+    const deps = await Promise.all(ids.map(async i => {
+      try {
+        const [st_, d] = await Promise.all([dc.status(i), dc.deposits(i)]);
+        if (!st_.active) return { backed: false };
+        return { backed: !st_.burnable, amount: String(d.amount), deliveredSince: Number(st_.deliveredSince), refundedSince: Number(st_.refundedSince), earned: st_.earned, burnable: st_.burnable };
+      } catch { return null; }
+    }));
     res.setHeader('Cache-Control', 's-maxage=15, stale-while-revalidate=60');
-    res.status(200).json({ market: process.env.MARKET_ADDRESS, stakeContract: STAKE, totalStaked, total: n, services: all.map((s, k) => ({
+    res.status(200).json({ market: process.env.MARKET_ADDRESS, stakeContract: STAKE, totalStaked, depositContract: DEPOSIT,
+      depositRules: { amount: depAmount, deliveriesToReturn: depReturn, maxRefunds: depRefunds }, total: n, services: all.map((s, k) => ({
       id: ids[k], name: s.name, endpoint: s.endpoint, seller: s.seller, price: String(s.price), active: s.active,
       deliverWithin: Number(s.deliverWithin), delivered: Number(s.delivered), refunded: Number(s.refunded), good: Number(s.good), bad: Number(s.bad), volume: String(s.volume),
-      sellerStake: stakes[s.seller] == null ? null : String(stakes[s.seller]), staked: stakes[s.seller] != null && stakes[s.seller] > 0n })) });
+      sellerStake: stakes[s.seller] == null ? null : String(stakes[s.seller]), staked: stakes[s.seller] != null && stakes[s.seller] > 0n, deposit: deps[k] })) });
   } catch (e) { res.status(e.status || 502).json({ error: e.status ? e.message : 'rpc_failed' }); }
 };

@@ -34,7 +34,7 @@ function draw() {
   } else {
     $('#head').innerHTML = '<tr><th>#</th><th>Service</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>Price</th><th>Score</th></tr>';
     const rows = data.services.filter(s => s.active).map(s => ({ ...s, staked: s.staked ? 1 : 0 })).sort(rank);
-    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}${stk(s)}<span class="svc">#${s.id} · ${addr(s.seller)}</span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 0)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
+    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}${stk(s)}${s.deposit?.backed ? ' <em class="stk dep">Deposit</em>' : ''}<span class="svc">#${s.id} · ${addr(s.seller)}</span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 0)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
   }
 }
 

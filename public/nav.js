@@ -29,6 +29,7 @@
     { label: 'KAZVO', items: [
       ['/#token', 'coin', 'Token', 'Official contract and where to trade'],
       ['/stake', 'lock', 'Stake', 'Lock KAZVO for the Staked seller badge'],
+      ['/deposit', 'shield', 'Listing deposit', 'Back a listing with KAZVO, earn it back'],
       ['/holders', 'key', 'Holder access', '20 free Pons lookups a day'],
       ['/leaderboard', 'chart', 'Leaderboard', 'Sellers ranked by on-chain record']] },
     { label: 'Developers', items: [
