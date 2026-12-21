@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+// Unit tests never touch the real store: force the in-memory fallback even when the build has Redis env.
+for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) delete process.env[k];
 process.env.KAZVO_TOKEN ||= '0x3905174c070469491602736639b6db58efbed62e';
 const { makeKey, readKey } = await import('../api/holder.js');
 const { tierFor, TIERS } = await import('../lib/holders.js');
 const { rankScore, boostFor } = await import('../lib/rank.js');
 const { kvSet } = await import('../lib/quota.js');
 const { voteMessage, POLLS } = await import('../lib/polls.js');
-const W = '0x79269a392bF1D2E4B30896da1E5413E3B9208CD5';
+const W = '0x000000000000000000000000000000000000bEEF';
 
 test('holder tiers', () => {
   assert.equal(TIERS.length, 3);
@@ -20,7 +22,7 @@ test('api key round trip, tamper and replace', async () => {
   const k1 = makeKey(W, 1797830000);
   assert.equal(await readKey(k1), W);
   assert.equal(await readKey(k1.slice(0, -1) + (k1.endsWith('A') ? 'B' : 'A')), null);
-  assert.equal(await readKey(k1.replace('kzh_79269a', 'kzh_89269a')), null);
+  assert.equal(await readKey(k1.replace('kzh_0000', 'kzh_1000')), null);
   assert.equal(await readKey('kzh_nope'), null);
   await kvSet('hk:' + W.toLowerCase(), 1797830500);
   assert.equal(await readKey(k1), null, 'older key stops working');
@@ -39,5 +41,5 @@ test('polls are well formed', () => {
     assert.ok(Date.parse(p.closes) > Date.parse(p.opens));
     assert.equal(new Set(p.choices.map(c => c.id)).size, p.choices.length);
   }
-  assert.match(voteMessage('next-build-1', 'data', W), /Wallet: 0x79269a/);
+  assert.match(voteMessage('next-build-1', 'data', W), /Wallet: 0x0000/);
 });
