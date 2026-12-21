@@ -87,6 +87,10 @@ export async function createChain(cfg, opts = {}) {
       const ids = last(n(sc), 50).reverse();
       const services = (await R(k => Promise.all(ids.map(i => k.market.getService(i))))).map((s, i) => ({ id: ids[i], name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active,
         seller: s.seller === me ? 'you' : s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: n(s.volume) }));
+      // Stake, deposit and rank come from the site's catalogue; the sell tab shows them for your own listings.
+      const extra = await fetch('/api/services').then(r => r.json()).catch(() => null);
+      const ex = new Map((extra?.services || []).map(x => [x.id, x]));
+      for (const s of services) { const x = ex.get(s.id); if (x) Object.assign(s, { staked: x.staked, sellerStake: x.sellerStake, deposit: x.deposit, rankScore: x.rankScore, stakeBoost: x.stakeBoost }); }
       const mineSvc = new Set(services.filter(s => s.seller === 'you').map(s => s.id));
       // The newest 300 calls: enough for every agent's history and the Calls tab.
       const cids = last(n(cc), 300), mineSet = new Set(mine);
@@ -120,6 +124,7 @@ export async function createChain(cfg, opts = {}) {
     async redeem(a) { await go(credit, 'redeem', me, a); },
     async fund(a) { await findAccount(); if (!accountId) throw new Error('NO_ACCOUNT'); await spend(credit, cfg.market, a); await go(market, 'fund', accountId, a); },
     async withdraw(a) { await go(market, 'withdraw', accountId, me, a); },
+    async updateService(id, url, price, active) { await go(market, 'updateService', id, url, price, active); },
     async listService(name, url, price, win) { await go(market, 'listService', name, url, price, win); },
     // Pay into escrow, prove we are the buyer, then ask the seller for the answer.
     async openCall(id, max, endpoint, body = '{}') {

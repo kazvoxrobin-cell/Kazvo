@@ -1,3 +1,4 @@
+import { connectWallet, autoConnect } from '/wallet.js';
 // My KAZVO: one wallet's tier, quota, stake, votes, and (signed) API key status, lookup history and holder proofs.
 const $ = s => document.querySelector(s);
 // Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
@@ -44,14 +45,15 @@ async function load() {
   } else { $('#key').textContent = 'sign to see'; $('#hist').innerHTML = ''; }
 }
 
-async function connect() {
-  if (!window.ethereum) return say('No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', true);
-  try { const [a] = await window.ethereum.request({ method: 'eth_requestAccounts' }); walletOn(); me = a; $('#connect').textContent = short(a); sig = sessionStorage.getItem(sigKey(a)); await load(); }
-  catch { say('You cancelled the connection.', true); }
+// Same login as the rest of the site (wallet.js): Privy in any browser, or the browser's own wallet.
+let eth = null;
+async function connect(silent = false) {
+  try { const w = silent ? await autoConnect() : await connectWallet(); if (!w) return buttons(); eth = w.provider; const a = w.address; me = a; $('#connect').textContent = short(a); sig = sessionStorage.getItem(sigKey(a)); await load(); }
+  catch (e) { say(/NO_WALLET/.test(String(e?.message)) ? 'No wallet found on this device.' : 'You cancelled the connection.', true); buttons(); }
 }
 async function sign() {
   busy = true; buttons();
-  try { sig = await window.ethereum.request({ method: 'personal_sign', params: [hex(holderMessage(me)), me] }); sessionStorage.setItem(sigKey(me), sig); }
+  try { sig = await eth.request({ method: 'personal_sign', params: [hex(holderMessage(me)), me] }); sessionStorage.setItem(sigKey(me), sig); }
   catch { say('You cancelled the signature.', true); }
   busy = false; await load();
 }
@@ -61,16 +63,16 @@ async function proof() {
   busy = true; buttons();
   try {
     const t = Math.floor(Date.now() / 1000);
-    const s = await window.ethereum.request({ method: 'personal_sign', params: [hex(proofMessage(me, app, t)), me] });
+    const s = await eth.request({ method: 'personal_sign', params: [hex(proofMessage(me, app, t)), me] });
     const p = 'kzp_' + b64u(JSON.stringify({ a: me, f: app, i: t, s }));
     $('#proofout').hidden = false; $('#proofacts').hidden = false; $('#proofout').textContent = p;
     say(`Proof ready for "${app}". Paste it there within 15 minutes.`);
   } catch { say('You cancelled the signature.', true); }
   busy = false; buttons();
 }
-$('#connect').addEventListener('click', connect);
+$('#connect').addEventListener('click', () => connect());
 $('#sign').addEventListener('click', sign);
 $('#mkproof').addEventListener('click', proof);
 $('#copyproof').addEventListener('click', () => navigator.clipboard?.writeText($('#proofout').textContent).then(() => { $('#copyproof').textContent = 'Copied'; setTimeout(() => { $('#copyproof').textContent = 'Copy proof'; }, 1500); }));
-if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : buttons()).catch(buttons); else buttons();
+connect(true);
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = me ? sessionStorage.getItem(sigKey(me)) : null; $('#connect').textContent = me ? short(me) : 'Connect wallet'; load(); });

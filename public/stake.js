@@ -1,4 +1,5 @@
 // Stake KAZVO from the browser wallet. Addresses are fixed here on purpose: no URL parameter can change them.
+import { connectWallet, autoConnect } from '/wallet.js';
 import { BrowserProvider, JsonRpcProvider, Contract, formatUnits, parseUnits, getAddress } from '/vendor/ethers.min.js';
 
 const CHAIN = { id: 4663, hex: '0x1237', name: 'Robinhood Chain', rpc: 'https://rpc.mainnet.chain.robinhood.com', explorer: 'https://robinhoodchain.blockscout.com' };
@@ -64,16 +65,16 @@ async function toChain(eth) {
   }
 }
 
-async function connect() {
-  const eth = window.ethereum;
-  if (!eth) { log('No wallet found. Open this page in a browser with MetaMask or Rabby, or in your wallet app\'s browser.'); return; }
+// Same login as the rest of the site (wallet.js): Privy in any browser, or the browser's own wallet.
+let eth = null;
+async function connect(silent = false) {
   try {
-    const [a] = await eth.request({ method: 'eth_requestAccounts' });
-    walletOn(); me = getAddress(a);
+    const w = silent ? await autoConnect() : await connectWallet();
+    if (!w) return;
+    eth = w.provider; me = getAddress(w.address);
     $('#who').textContent = 'Connected ' + short(me); $('#connect').textContent = short(me);
-    await toChain(eth);
-    signer = await new BrowserProvider(eth, CHAIN.id).getSigner(); // KAZVO has 18 decimals, fixed in the token
-    eth.on?.('accountsChanged', () => location.reload()); eth.on?.('chainChanged', () => location.reload());
+    signer = await new BrowserProvider(eth, CHAIN.id).getSigner();
+    if (eth === window.ethereum) { eth.on?.('accountsChanged', () => location.reload()); eth.on?.('chainChanged', () => location.reload()); }
     await refresh();
   } catch (e) {
     log('Could not connect: ' + why(e));
@@ -126,4 +127,4 @@ $('#cancel').onclick = () => run('Cancel unstake', [['Cancel unstake', () => new
 $('#withdraw').onclick = () => run('Withdraw', [['Withdraw', () => new Contract(STAKE, STK, signer).withdraw(me)]]);
 $('#stake').disabled = false;
 refresh().catch(() => {});
-if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length && connect()).catch(() => {});
+connect(true);

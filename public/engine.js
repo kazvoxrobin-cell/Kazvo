@@ -30,6 +30,7 @@ export function createDemo(now = () => Math.floor(Date.now() / 1000), list = SAM
     async redeem(a) { amt(a); need(s.credit >= a, 'LOW_CREDIT'); s.credit -= a; s.usdg += a; },
     async fund(a) { amt(a); need(s.account, 'NO_ACCOUNT'); need(s.credit >= a, 'LOW_CREDIT'); s.credit -= a; s.account.balance += a; },
     async withdraw(a) { amt(a); need(s.account?.balance >= a, 'LOW_BALANCE'); s.account.balance -= a; s.credit += a; },
+    async updateService(id, endpoint, price, active) { const v = svc(id); need(v.seller === 'you', 'NOT_SELLER'); amt(price); Object.assign(v, { endpoint, about: endpoint, price, active }); },
     async listService(name, endpoint, price, deliverWithin) {
       amt(price); need(deliverWithin >= 60 && deliverWithin <= 604800, 'BAD_WINDOW');
       s.services.push({ id: s.services.length + 1, name, about: endpoint, endpoint, price, active: true, seller: 'you', deliverWithin, delivered: 0, refunded: 0, good: 0, bad: 0, volume: 0 });

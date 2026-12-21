@@ -1,3 +1,4 @@
+import { connectWallet, autoConnect } from '/wallet.js';
 // Holder voting: read the polls from /api/vote, sign a choice with the connected wallet, post it back.
 const $ = s => document.querySelector(s);
 // Wallet stays disconnected on this site after the person presses Disconnect, until they connect again.
@@ -35,7 +36,7 @@ async function vote(poll, choice) {
   if (!me) return;
   busy = true; note[poll] = { t: 'Sign the vote in your wallet. It is free and sends no transaction.' }; draw();
   try {
-    const sig = await window.ethereum.request({ method: 'personal_sign', params: [hex(voteMessage(poll, choice, me)), me] });
+    const sig = await eth.request({ method: 'personal_sign', params: [hex(voteMessage(poll, choice, me)), me] });
     const r = await fetch('/api/vote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ poll, choice, address: me, signature: sig }) });
     const j = await r.json();
     note[poll] = r.ok ? { t: `Vote saved with ${num(j.weight)} KAZVO. You can change it until the poll closes.` } : { t: j.error || 'The vote failed.', bad: true };
@@ -43,12 +44,12 @@ async function vote(poll, choice) {
   busy = false; await load();
 }
 
-async function connect() {
-  const eth = window.ethereum;
-  if (!eth) { note = Object.fromEntries((data?.polls || []).map(p => [p.id, { t: 'No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', bad: true }])); return draw(); }
-  try { const [a] = await eth.request({ method: 'eth_requestAccounts' }); walletOn(); me = a; $('#connect').textContent = short(a); await load(); } catch {}
+// Same login as the rest of the site (wallet.js): Privy in any browser, or the browser's own wallet.
+let eth = null;
+async function connect(silent = false) {
+  try { const w = silent ? await autoConnect() : await connectWallet(); if (!w) return load(); eth = w.provider; const a = w.address; me = a; $('#connect').textContent = short(a); await load(); } catch { load(); }
 }
 
-$('#connect').addEventListener('click', connect);
-if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => { if (a?.length) { me = a[0]; $('#connect').textContent = short(me); } return load(); }).catch(load); else load();
+$('#connect').addEventListener('click', () => connect());
+connect(true);
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; $('#connect').textContent = me ? short(me) : 'Connect wallet'; load(); });

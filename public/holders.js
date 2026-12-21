@@ -1,3 +1,4 @@
+import { connectWallet, autoConnect } from '/wallet.js';
 // KAZVO holder access: tiers by KAZVO held (wallet + staked), sign one message a day to use the free
 // Pons services here, or sign once for an API key that bots and the MCP server can use.
 const $ = s => document.querySelector(s);
@@ -50,13 +51,14 @@ async function load() {
   buttons();
 }
 
-async function connect() {
-  const eth = window.ethereum;
-  if (!eth) { say('No browser wallet found. Open this page in MetaMask, Rabby or another wallet browser.', true); return; }
+// Same login as the rest of the site (wallet.js): Privy in any browser, or the browser's own wallet.
+let eth = null;
+async function connect(silent = false) {
   try {
-    const [a] = await eth.request({ method: 'eth_requestAccounts' });
-    walletOn(); me = a; $('#who').textContent = short(a); $('#connect').textContent = short(a); await load();
-  } catch { say('You cancelled the connection.', true); }
+    const w = silent ? await autoConnect() : await connectWallet();
+    if (!w) return load();
+    eth = w.provider; const a = w.address; me = a; $('#who').textContent = short(a); $('#connect').textContent = short(a); await load();
+  } catch (e) { say(/NO_WALLET/.test(String(e?.message)) ? 'No wallet found on this device.' : 'You cancelled the connection.', true); load(); }
 }
 
 async function sign() {
@@ -64,7 +66,7 @@ async function sign() {
   busy = true; buttons();
   try {
     const msg = info.message || `Kazvo holder access\nWallet: ${me.toLowerCase()}\nDay: ${today()}`;
-    sig = await window.ethereum.request({ method: 'personal_sign', params: [hex(msg), me] });
+    sig = await eth.request({ method: 'personal_sign', params: [hex(msg), me] });
     sessionStorage.setItem(key(me), sig); say('Signed. Pick a service.');
   } catch { say('You cancelled the signature.', true); }
   busy = false; buttons();
@@ -76,7 +78,7 @@ async function makeKey() {
   busy = true; buttons(); say('Sign the message in your wallet. It is free and sends no transaction.');
   try {
     const issued = Math.floor(Date.now() / 1000);
-    const s = await window.ethereum.request({ method: 'personal_sign', params: [hex(keyMessage(me, issued)), me] });
+    const s = await eth.request({ method: 'personal_sign', params: [hex(keyMessage(me, issued)), me] });
     const r = await fetch('/api/holder', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'key', address: me, signature: s, issued }) });
     const j = await r.json();
     if (!r.ok) say(j.error || 'Could not create the key.', true);
@@ -102,7 +104,7 @@ async function call(service, input) {
   busy = false; buttons();
 }
 
-$('#connect').addEventListener('click', connect);
+$('#connect').addEventListener('click', () => connect());
 $('#sign').addEventListener('click', sign);
 $('#mkkey').addEventListener('click', makeKey);
 $('#copykey').addEventListener('click', () => { navigator.clipboard?.writeText($('#key').value).then(() => { $('#copykey').textContent = 'Copied'; setTimeout(() => { $('#copykey').textContent = 'Copy'; }, 1500); }); });
@@ -127,5 +129,5 @@ $('#run-more').addEventListener('click', () => {
   call(id, f ? { [f[0]]: v } : {});
 });
 $('#run-launches').addEventListener('click', () => call('pons-launches', { type: $('#ltype').value, limit: Number($('#limit').value) }));
-if (window.ethereum && !walletOff()) window.ethereum.request({ method: 'eth_accounts' }).then(a => a?.length ? connect() : load()).catch(load); else load();
+connect(true);
 window.ethereum?.on?.('accountsChanged', a => { me = a[0] || null; sig = null; info = null; $('#keybox').hidden = true; if (me) { $('#who').textContent = short(me); $('#connect').textContent = short(me); } load(); });
