@@ -24,7 +24,7 @@ test('api key round trip, tamper and replace', async () => {
   assert.equal(await readKey(k1.slice(0, -1) + (k1.endsWith('A') ? 'B' : 'A')), null);
   assert.equal(await readKey(k1.replace('kzh_0000', 'kzh_1000')), null);
   assert.equal(await readKey('kzh_nope'), null);
-  await kvSet('hk:' + W.toLowerCase(), 1797830500);
+  await kvSet('hkey:' + W.toLowerCase(), 1797830500);
   assert.equal(await readKey(k1), null, 'older key stops working');
   assert.equal(await readKey(makeKey(W, 1797830500)), W);
 });

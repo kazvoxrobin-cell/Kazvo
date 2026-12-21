@@ -28,7 +28,7 @@ export async function readKey(key) {
   if (!m) return null;
   const addr = '0x' + m[1], issued = parseInt(m[2], 36), want = Buffer.from(mac(addr, issued)), got = Buffer.from(m[3]);
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
-  const newest = await kvGet('hk:' + addr);
+  const newest = await kvGet('hkey:' + addr);
   if (newest != null && Number(newest) !== issued) return null; // replaced by a newer key
   return getAddress(addr);
 }
@@ -70,7 +70,7 @@ export default async (req, res) => {
       if (!a) return res.json({ live: true, token: TOKEN, ...base, quotaStore });
       if (!isAddress(a)) return res.status(400).json({ error: 'not an address' });
       const w = getAddress(a), s = await standing(w); delete s.key;
-      return res.json({ live: true, ...s, message: holderMessage(w), hasKey: (await kvGet('hk:' + w.toLowerCase()).catch(() => null)) != null });
+      return res.json({ live: true, ...s, message: holderMessage(w), hasKey: (await kvGet('hkey:' + w.toLowerCase()).catch(() => null)) != null });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'use GET or POST' });
     const { address, signature, service, input, action, issued } = req.body || {};
@@ -91,7 +91,7 @@ export default async (req, res) => {
       if (signer(keyMessage(wallet, t)) !== wallet) return res.status(401).json({ error: 'signature does not match this wallet', message: keyMessage(wallet, t) });
       const s = await standing(wallet);
       if (!s.holder) return res.status(403).json({ error: `hold at least ${TIERS[0].min.toLocaleString('en-US')} KAZVO (wallet + staked) for an API key`, counted: s.counted });
-      await kvSet('hk:' + wallet.toLowerCase(), t);
+      await kvSet('hkey:' + wallet.toLowerCase(), t);
       return res.json({ key: makeKey(wallet, t), wallet, tier: s.tier, dailyFree: s.dailyFree, stored: quotaStore,
         note: 'Shown once. Keep it private. Signing a new key replaces this one. The tier follows your KAZVO, checked on every call.' });
     }
