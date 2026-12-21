@@ -45,10 +45,12 @@ function until(test, ms, msg) {
   });
 }
 
-/** Opens the Privy login if needed and returns an EIP-1193 provider on the configured chain. */
-export async function connect(cfg) {
+/** Opens the Privy login if needed and returns an EIP-1193 provider on the configured chain.
+ *  With { silent: true } it only reuses an existing login and never opens the login window. */
+export async function connect(cfg, { silent = false } = {}) {
   await mount(cfg);
   if (!state.authenticated || !state.wallets.length) {
+    if (silent) throw new Error('NOT_SIGNED_IN');
     state.login();
     let seenOpen = false;
     await new Promise((res, rej) => {

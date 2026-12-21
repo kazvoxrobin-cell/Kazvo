@@ -6,9 +6,11 @@ export async function loadConfig() {
   if (base.market) return base;
   try { return { ...base, ...JSON.parse(localStorage.getItem('kazvo.config') || '{}') }; } catch { return base; }
 }
-async function injected(cfg) {
+async function injected(cfg, silent) {
   if (!window.ethereum) throw new Error('NO_WALLET');
   const hex = '0x' + cfg.chainId.toString(16);
+  // Silent: reuse a wallet that already allowed this site, without asking anything.
+  if (silent) { const a = await window.ethereum.request({ method: 'eth_accounts' }); if (!a?.length) throw new Error('NOT_SIGNED_IN'); return window.ethereum; }
   await window.ethereum.request({ method: 'eth_requestAccounts' });
   try { await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
   catch (e) {
@@ -18,22 +20,22 @@ async function injected(cfg) {
   return window.ethereum;
 }
 // Privy first (works on phones and with email login); the browser wallet is the fallback if Privy cannot load.
-async function pickProvider(cfg) {
+async function pickProvider(cfg, silent) {
   if (cfg.privyAppId) {
-    try { return (await (await import('/privy.js')).connect(cfg)).provider; }
+    try { return (await (await import('/privy.js')).connect(cfg, { silent })).provider; }
     catch (e) { if (!window.ethereum || /LOGIN_CLOSED|WRONG_NETWORK|rejected/i.test(String(e?.message))) throw e; console.warn('Privy unavailable, using browser wallet', e); }
   }
-  return injected(cfg);
+  return injected(cfg, silent);
 }
-export async function connectWallet(cfg) {
+export async function connectWallet(cfg, { silent = false } = {}) {
   const E = await import('/vendor/ethers.min.js');
-  const raw = await pickProvider(cfg);
+  const raw = await pickProvider(cfg, silent);
   const signer = await new E.BrowserProvider(raw).getSigner();
   if (n((await signer.provider.getNetwork()).chainId) !== cfg.chainId) throw new Error('WRONG_NETWORK');
   return { E, signer, me: await signer.getAddress() };
 }
-export async function createChain(cfg) {
-  const { E, signer, me } = await connectWallet(cfg);
+export async function createChain(cfg, opts = {}) {
+  const { E, signer, me } = await connectWallet(cfg, opts);
   const A = await (await fetch('/artifacts.json')).json();
   const at = (name, addr) => new E.Contract(addr, A[name].abi, signer);
   const usdg = at('TestUSDG', cfg.usdg), credit = at('KazvoCredit', cfg.credit), market = at('KazvoMarket', cfg.market),

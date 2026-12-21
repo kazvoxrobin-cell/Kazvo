@@ -1,6 +1,9 @@
 import { createDemo, usd } from '/engine.js';
 import { loadConfig, createChain, createLive } from '/chain.js';
 const $ = s => document.querySelector(s);
+const walletOff = () => { try { return localStorage.getItem('kazvo-wallet-off') === '1'; } catch { return false; } };
+const remembered = () => { try { return localStorage.getItem('kazvo-app-wallet') === '1'; } catch { return false; } };
+const remember = on => { try { if (on) { localStorage.setItem('kazvo-app-wallet', '1'); localStorage.removeItem('kazvo-wallet-off'); } else localStorage.removeItem('kazvo-app-wallet'); } catch {} };
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const f = n => '$' + (n / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const WHY = { CONNECT_FIRST: 'Connect your wallet first. You are looking at the live market in read-only mode.', NO_ACCOUNT: 'Create an agent first, in the Agent tab.', LOW_BALANCE: 'The agent does not have enough credits. Fund it in the Agent tab.', OVER_CALL_CAP: 'Blocked: this costs more than the agent may pay per call.',
@@ -66,7 +69,7 @@ const dollars = v => { const n = usd(Number(String(v).replace(',', '.'))); if (!
 document.onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const id = +b.dataset.id;
   if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); render(); return refreshSoon(); }
-  if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
+  if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); remember(true); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
   const acts = { setup: [async () => { if (!S.account) await api.openAccount('scout', '0x0000000000000000000000000000000000000001', usd(0.02), usd(1)); await api.mint(usd(10)); await api.fund(usd(5)); }, 'Demo agent ready. Buy any call up to $0.02.'],
     buy: [async () => { const s = S.services.find(s => s.id === id), r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } },
       S.mode === 'chain' ? 'Paid and answered. The result is in the Calls tab.' : 'Call opened. Payment is held. See the Calls tab.'], pause: [() => api.setRules({ paused: !S.account.paused }), S.account?.paused ? 'Agent resumed.' : 'Agent paused.'],
@@ -83,3 +86,9 @@ document.onsubmit = e => {
 };
 document.onchange = e => { const id = e.target.dataset.allow; if (id) run(() => api.setAllowed(id, e.target.checked), 'Allowlist saved.'); };
 await draw();
+// Stay connected across pages: after a wallet has connected here once, reconnect quietly on the next visit,
+// without opening any login window. The navbar's Disconnect turns this off until the next connect.
+if (S.mode === 'live' && remembered() && !walletOff()) {
+  createChain(cfg, { silent: true }).then(async a => { api = a; $('#connect').textContent = a.me.slice(0, 6) + '\u2026' + a.me.slice(-4); await draw(); })
+    .catch(e => { if (/NOT_SIGNED_IN|NO_WALLET/.test(String(e?.message))) remember(false); console.warn('auto-reconnect', e); });
+}
