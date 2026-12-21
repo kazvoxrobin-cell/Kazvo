@@ -47,7 +47,7 @@ function draw() {
   if (view === 'sellers') {
     $('#head').innerHTML = '<tr><th>#</th><th>Seller</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>KAZVO staked</th><th>Score</th></tr>';
     const rows = sellers(data.services);
-    $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${addr(r.seller)}${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}${bst(r)}</td><td>${num(score(r), 1)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
+    $('#rows').innerHTML = rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td><a href="/seller/${esc(r.seller)}">${esc(short(r.seller))}</a>${stk(r)}<span class="svc">${r.names.length} service${r.names.length > 1 ? 's' : ''}: ${esc(r.names.slice(0, 4).join(', '))}${r.names.length > 4 ? '…' : ''}</span></td><td>${num(r.delivered, 0)}</td><td>${num(r.refunded, 0)}</td><td>${rating(r)}</td><td>${credit(r.volume)}</td><td>${kazvo(r.stake)}${bst(r)}</td><td>${num(score(r), 1)}</td></tr>`).join('') || '<tr><td colspan="8">No sellers yet.</td></tr>';
   } else if (view === 'holders') {
     $('#head').innerHTML = '<tr><th>#</th><th>Holder</th><th>In wallet</th><th>Staked</th><th>Counted</th><th>Tier</th></tr>';
     if (!holders) { $('#rows').innerHTML = '<tr><td colspan="6" style="text-align:left">Reading KAZVO holders…</td></tr>'; loadHolders(); return; }
@@ -61,7 +61,7 @@ function draw() {
   } else {
     $('#head').innerHTML = '<tr><th>#</th><th>Service</th><th>Delivered</th><th>Refunded</th><th>Rating</th><th>Volume</th><th>Price</th><th>Score</th></tr>';
     const rows = data.services.filter(s => s.active).map(s => ({ ...s, staked: s.staked ? 1 : 0 })).sort(rank);
-    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}${stk(s)}${s.deposit?.backed ? ' <em class="stk dep">Deposit</em>' : ''}<span class="svc">#${s.id} · ${addr(s.seller)}</span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 1)}${bst(s)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
+    $('#rows').innerHTML = rows.map((s, i) => `<tr><td class="rk">${i + 1}</td><td><a href="/s/${s.id}">${esc(s.name)}</a>${stk(s)}${s.deposit?.backed ? ' <em class="stk dep">Deposit</em>' : ''}<span class="svc">#${s.id} · <a href="/seller/${esc(s.seller)}">${esc(short(s.seller))}</a></span></td><td>${num(s.delivered, 0)}</td><td>${num(s.refunded, 0)}</td><td>${rating(s)}</td><td>${credit(s.volume)}</td><td>${credit(s.price)}</td><td>${num(score(s), 1)}${bst(s)}</td></tr>`).join('') || '<tr><td colspan="8">No active services.</td></tr>';
   }
 }
 

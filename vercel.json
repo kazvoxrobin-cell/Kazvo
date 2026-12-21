@@ -14,5 +14,15 @@
       "path": "/api/keeper",
       "schedule": "17 3 * * *"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/s/:id",
+      "destination": "/api/page?kind=service&id=:id"
+    },
+    {
+      "source": "/seller/:addr",
+      "destination": "/api/page?kind=seller&addr=:addr"
+    }
   ]
 }

@@ -114,7 +114,10 @@ export async function createChain(cfg, opts = {}) {
         const ok = a.allowlistOnly ? await R(k => Promise.all(ids.map(i => k.market.allowed(accountId, i)))) : ids.map(() => false);
         account = { id: accountId, name: a.name, agentKey: a.agentKey, balance: n(a.balance), perCall: n(a.perCall), dailyCap: n(a.dailyCap), spent: n(a.day) === today ? n(a.spent) : 0, paused: a.paused, allowlistOnly: a.allowlistOnly, allowed: ids.filter((_, i) => ok[i]) };
       }
-      return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, history, accounts, account, principal: n(pos.principal), earned: n(y) };
+      // For the getting-started guide: does the wallet have gas, and has any of its agents bought a call yet.
+      const eth = await rpc.getBalance(me).catch(() => null);
+      return { mode: 'chain', vault: !!vault, me, usdg: n(u), credit: n(c), services, calls, history, accounts, account, principal: n(pos.principal), earned: n(y),
+        gas: eth == null ? null : eth > 0n, madeCall: all.some(x => x.mine) };
     },
     async openAccount(name, key, per, day) {
       if (!E.isAddress(key)) throw new Error('BAD_KEY');

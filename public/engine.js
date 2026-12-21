@@ -16,7 +16,7 @@ export function createDemo(now = () => Math.floor(Date.now() / 1000), list = SAM
   const svc = id => { const v = s.services.find(v => v.id === +id); need(v, 'SERVICE_OFF'); return v; };
   const amt = a => need(Number.isSafeInteger(a) && a > 0, 'BAD_AMOUNT');
   return {
-    async state() { const x = structuredClone(s); x.accounts = x.account ? [{ id: 1, name: x.account.name, balance: x.account.balance, paused: x.account.paused }] : []; x.history = x.calls.filter(c => c.mine); return x; },
+    async state() { const x = structuredClone(s); x.accounts = x.account ? [{ id: 1, name: x.account.name, balance: x.account.balance, paused: x.account.paused }] : []; x.history = x.calls.filter(c => c.mine); x.gas = true; x.madeCall = x.history.length > 0; return x; },
     selectAccount() {},
     // Sandbox only: a random-looking address, no real key behind it.
     newKey() { const h = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); return { address: '0x' + h, privateKey: null }; },
