@@ -179,8 +179,57 @@ jobs:
     ${s.price > a.perCall && stLang !== 'mcp' ? `<p class="warn">This API costs ${f(s.price)}, above this agent's ${f(a.perCall)} per-call cap. Raise the cap in Limits first.</p>` : ''}
     <pre class="snip" id="stcode">${esc(code)}</pre><div class="row2"><button data-do="copycode">Copy code</button></div></div>`;
 };
+// Alerts: the app compares each fresh read of the chain with the last one this browser saw for this wallet,
+// and notes what changed: your calls answered or refunded, a call past its deadline (refund available),
+// someone buying your API, an agent low on credits. Kept in this browser only. With permission, a system
+// notification is shown too when the tab is in the background.
+const AK = () => S?.me ? 'kazvo-alerts:' + S.me.toLowerCase() : S?.mode === 'demo' ? 'kazvo-alerts:sandbox' : null;
+try { localStorage.removeItem('kazvo-alerts:sandbox'); } catch {} // the sandbox starts fresh on every load
+const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let inboxOpen = false;
+function checkAlerts() {
+  if (!S || S.mode === 'live' || !AK()) return;
+  const key = AK(), box = ls.get(key) || { seen: null, items: [], low: {} }, now = Date.now() / 1000, add = [];
+  const name = id => S.services.find(x => x.id === id)?.name || 'Service ' + id;
+  const cur = {};
+  for (const c of S.calls) if (c.mine || c.selling) cur[c.id] = [c.status, c.mine ? 1 : 0, c.selling ? 1 : 0, c.status === 'Open' && c.deliverBy < now ? 1 : 0];
+  if (box.seen) {
+    for (const [id, [st, mine, sell, late]] of Object.entries(cur)) {
+      const was = box.seen[id], cid = Number(id), c = S.calls.find(x => x.id === cid);
+      if (mine && was && was[0] === 'Open' && st === 'Delivered') add.push(['ok', `Call #${id} answered`, `${name(c.serviceId)} delivered. Rate it in Calls.`]);
+      if (mine && was && was[0] === 'Open' && st === 'Refunded') add.push(['warn', `Call #${id} refunded`, `${name(c.serviceId)} was late; ${f(c.price)} went back to the agent.`]);
+      if (mine && late && !(was && was[3])) add.push(['warn', `Call #${id} is late`, `${name(c.serviceId)} missed its deadline. You can refund it in Calls.`]);
+      if (sell && !was && st === 'Open') add.push(['ok', `New sale: ${name(c.serviceId)}`, `Call #${id} for ${f(c.price)}. Deliver before the deadline.`]);
+      if (sell && was && was[0] === 'Open' && st === 'Refunded') add.push(['warn', `Sale #${id} refunded`, `${name(c.serviceId)} answered too late.`]);
+    }
+  }
+  for (const a of S.accounts || []) {
+    const per = (a.id === S.account?.id ? S.account.perCall : a.perCall) || 0, low = a.balance < Math.max(3 * per, 1);
+    if (low && !box.low[a.id]) add.push(['warn', `Agent "${a.name}" is low on credits`, `${f(a.balance)} left. Fund it in the Agent tab.`]);
+    box.low[a.id] = low;
+  }
+  box.seen = cur;
+  if (add.length) {
+    box.items = [...add.map(([k, t, d]) => ({ k, t, d, at: Date.now(), read: false })), ...box.items].slice(0, 30);
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') add.slice(0, 3).forEach(([, t, d]) => { try { new Notification(t, { body: d, tag: 'kazvo-' + t }); } catch {} });
+    else toast(add[0][1]);
+  }
+  ls.set(key, box); bell();
+}
+function bell() {
+  const b = $('#bell'); if (!b) return;
+  const box = AK() && ls.get(AK()), n = box ? box.items.filter(x => !x.read).length : 0;
+  b.hidden = !S || S.mode === 'live'; $('#bellc').hidden = !n; $('#bellc').textContent = n > 9 ? '9+' : n;
+  if (inboxOpen) {
+    const ago = t => { const m = (Date.now() - t) / 60000; return m < 1 ? 'now' : m < 60 ? Math.round(m) + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d'; };
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    $('#inbox').innerHTML = `<div class="ihead"><b>Alerts</b><button class="linkish" data-do="readall">Mark all read</button></div>${(box?.items || []).map(x => `<div class="ii ${x.k}${x.read ? '' : ' new'}"><i></i><div><b>${esc(x.t)}</b><p>${esc(x.d)}</p></div><span>${ago(x.at)}</span></div>`).join('') || '<p class="muted" style="padding:14px 0">Nothing yet. Answers, refunds, new sales and low credits show up here.</p>'}
+      ${perm === 'default' ? '<button class="ghost" data-do="notify" style="width:100%;margin-top:10px">Also alert me when this tab is in the background</button>' : perm === 'granted' ? '<p class="muted" style="margin-top:10px;font-size:13px">Background alerts are on while the app is open in a tab.</p>' : ''}`;
+  }
+  $('#inbox').hidden = !inboxOpen;
+}
 const views = {
-  market: () => `${intro()}${guide()}<input class="find" id="find" type="search" aria-label="Search services" placeholder="Search services" value="${esc(query)}"><div id="cards">${cards()}</div>`,
+  market: () => `${intro()}${guide()}${S.services.length > 1 ? '<p class="muted" style="margin:0 0 10px"><a href="/compare" style="color:inherit">Compare APIs side by side →</a></p>' : ''}<input class="find" id="find" type="search" aria-label="Search services" placeholder="Search services" value="${esc(query)}"><div id="cards">${cards()}</div>`,
   agent: () => {
     const a = S.account, list = S.accounts || (a ? [{ id: a.id, name: a.name, balance: a.balance, paused: a.paused }] : []);
     // Switcher: every agent this wallet owns, plus a new one.
@@ -223,10 +272,10 @@ const views = {
 // draw() reads fresh state and renders. Switching tabs only renders the state already loaded, so it is
 // instant; the data refreshes quietly in the background when it is older than 15 seconds.
 let loadedAt = 0, refreshing = null;
-async function draw() { S = await api.state(); loadedAt = Date.now(); render(); }
+async function draw() { S = await api.state(); loadedAt = Date.now(); render(); checkAlerts(); }
 function refreshSoon() {
   if (refreshing || Date.now() - loadedAt < 15000) return;
-  refreshing = api.state().then(x => { S = x; loadedAt = Date.now(); if (!busy) render(); }).catch(e => console.warn('refresh', e)).finally(() => { refreshing = null; });
+  refreshing = api.state().then(x => { S = x; loadedAt = Date.now(); const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || ''); if (!busy && !typing) render(); checkAlerts(); }).catch(e => console.warn('refresh', e)).finally(() => { refreshing = null; });
 }
 function render() {
   const demo = S.mode === 'demo';
@@ -274,6 +323,9 @@ document.onclick = e => {
     }).catch(() => { out.innerHTML = '<p class="warn">The check could not run. Try again.</p>'; }).finally(() => { b.disabled = false; });
     return;
   }
+  if (b.id === 'bell') { inboxOpen = !inboxOpen; return bell(); }
+  if (b.dataset.do === 'readall') { const k = AK(), box = k && ls.get(k); if (box) { box.items.forEach(x => x.read = true); ls.set(k, box); } return bell(); }
+  if (b.dataset.do === 'notify') { Notification.requestPermission().then(() => bell()); return; }
   if (b.dataset.do === 'copycode') { navigator.clipboard?.writeText($('#stcode').textContent).then(() => toast('Code copied.')); return; }
   if (b.dataset.do === 'stop') {
     const a = S.account; if (!a) return;
@@ -307,3 +359,6 @@ if (S.mode === 'live' && remembered() && !walletOff()) {
   createChain(cfg, { silent: true }).then(async a => { api = a; $('#connect').textContent = a.me.slice(0, 6) + '\u2026' + a.me.slice(-4); await draw(); })
     .catch(e => { if (/NOT_SIGNED_IN|NO_WALLET/.test(String(e?.message))) remember(false); console.warn('auto-reconnect', e); });
 }
+
+// Keep reading the chain while the app is open, so alerts arrive without switching tabs.
+setInterval(() => { if (S && S.mode !== 'live') { loadedAt = 0; refreshSoon(); } }, 30000);

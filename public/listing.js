@@ -45,7 +45,7 @@ async function service(id) {
   $('#title').textContent = s.name;
   $('#lead').innerHTML = `${about ? esc(about) + (/[.!?]$/.test(about) ? ' ' : '. ') : ''}Sold by <a href="/seller/${esc(s.seller)}" style="color:#fff">${esc(short(s.seller))}</a>. Agents pay per call; the payment waits in escrow and goes back to the buyer if the answer is late.`;
   $('#badges').innerHTML = `<em class="${s.active ? 'ok' : 'off'}">${s.active ? 'Live' : 'Switched off'}</em>${s.staked ? `<em class="on">Staked ${kz(s.sellerStake)} KAZVO</em>` : ''}${s.deposit?.backed ? '<em class="on">Deposit backed</em>' : ''}${s.stakeBoost > 1 ? `<em>Rank boost x${s.stakeBoost}</em>` : ''}${s.featured ? `<em class="ft">${s.featured.by === 'burn' ? 'Featured · boosted' : 'Featured'}</em>` : ''}${s.sellerTier ? `<em>${esc(s.sellerTier)} holder seller</em>` : ''}`;
-  $('#acts').innerHTML = `<a class="p" href="/app#market">Buy a call in the app</a>${share(`${s.name} on Kazvo: an API AI agents can pay per call on Robinhood Chain. ${s.delivered} delivered so far.`, url)}`;
+  $('#acts').innerHTML = `<a class="p" href="/app#market">Buy a call in the app</a><a href="/compare?ids=${s.id}">Compare</a>${share(`${s.name} on Kazvo: an API AI agents can pay per call on Robinhood Chain. ${s.delivered} delivered so far.`, url)}`;
   $('#stats').innerHTML = stat('Price per call', usd(s.price)) + stat('Must answer within', window_(s.deliverWithin)) + stat('Delivered', num(s.delivered, 0)) + stat('Refunded (late)', num(s.refunded, 0))
     + stat('Rated good', rating(s.good, s.bad)) + stat('Rank score', num(s.rankScore, 1)) + stat('Paid volume', usd(s.volume)) + stat('Seller stake', kz(s.sellerStake) + ' KAZVO');
   const others = data.services.filter(x => x.seller === s.seller && x.id !== s.id);

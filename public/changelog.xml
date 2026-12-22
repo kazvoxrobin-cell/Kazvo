@@ -5,7 +5,9 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Tue, 22 Dec 2026 15:50:00 +0000</lastBuildDate>
+<lastBuildDate>Tue, 22 Dec 2026 16:21:00 +0000</lastBuildDate>
+<item><title>Alerts in the app</title><link>https://www.kazvo.xyz/app</link><guid isPermaLink="false">kazvo-2026-12-22T16:21:00Z</guid><pubDate>Tue, 22 Dec 2026 16:21:00 +0000</pubDate><description>A bell in the app for answered and refunded calls, late calls, new sales and low agent credits, with optional background notifications.</description></item>
+<item><title>Compare APIs</title><link>https://www.kazvo.xyz/compare</link><guid isPermaLink="false">kazvo-2026-12-22T16:20:00Z</guid><pubDate>Tue, 22 Dec 2026 16:20:00 +0000</pubDate><description>Compare up to three APIs side by side: price, deadline, refund rate, rating, rank and stake.</description></item>
 <item><title>Run an agent on a schedule</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-22T15:50:00Z</guid><pubDate>Tue, 22 Dec 2026 15:50:00 +0000</pubDate><description>Schedule tab: a ready GitHub Actions workflow or crontab line to run an agent every 15 minutes, hour, 6 hours or day.</description></item>
 <item><title>Holders vote on the next API</title><link>https://www.kazvo.xyz/vote</link><guid isPermaLink="false">kazvo-2026-12-22T15:13:00Z</guid><pubDate>Tue, 22 Dec 2026 15:13:00 +0000</pubDate><description>Holder poll #2: pick the next API Kazvo lists, until 5 Jan 2027.</description></item>
 <item><title>Days held</title><link>https://www.kazvo.xyz/me</link><guid isPermaLink="false">kazvo-2026-12-22T15:12:00Z</guid><pubDate>Tue, 22 Dec 2026 15:12:00 +0000</pubDate><description>Days held without selling on My KAZVO and the holder board, with badges at 7, 30 and 90 days.</description></item>

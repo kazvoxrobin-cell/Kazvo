@@ -45,3 +45,11 @@ pre.snip{margin:14px 0 0;white-space:pre-wrap;word-break:break-word;font:12.5px/
 .epc{margin-top:12px;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:6px 14px}.epc p{display:flex;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.06);font-size:14px;line-height:1.45}.epc p:first-child{border-top:0}
 .epc i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 11px ui-monospace,Menlo,monospace;font-style:normal}
 .epc .pass i{background:#3ddc84;color:#000}.epc .warn i{background:#ffd166;color:#000}.epc .fail i{background:#ff7b7b;color:#000}.epc .fail{color:#ffb3b3}
+/* Alerts bell and inbox */
+.bell{position:relative;width:44px;min-width:44px;padding:0!important;display:inline-grid;place-items:center;margin-left:auto;margin-right:-8px}.bell svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.bell span{position:absolute;top:4px;right:4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff7b7b;color:#000;font:700 10px/17px ui-monospace,Menlo,monospace;text-align:center}
+.inbox{position:relative;z-index:30;margin:0 0 14px;background:#111;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px 16px;max-height:60vh;overflow:auto}
+.inbox .ihead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.inbox .ihead .linkish{padding:0!important}
+.ii{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}.ii i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:#555}.ii.ok i{background:#3ddc84}.ii.warn i{background:#ffd166}
+.ii div{flex:1;min-width:0}.ii b{font-weight:500}.ii p{color:#9a9a9a;font-size:14px;margin-top:2px}.ii span{color:#777;font:12px ui-monospace,Menlo,monospace;white-space:nowrap}.ii:not(.new){opacity:.65}
+#connect{white-space:nowrap}
