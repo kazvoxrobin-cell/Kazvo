@@ -5,7 +5,9 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Tue, 22 Dec 2026 05:42:00 +0000</lastBuildDate>
+<lastBuildDate>Tue, 22 Dec 2026 08:46:00 +0000</lastBuildDate>
+<item><title>Test your endpoint before you list</title><link>https://www.kazvo.xyz/app#sell</link><guid isPermaLink="false">kazvo-2026-12-22T08:46:00Z</guid><pubDate>Tue, 22 Dec 2026 08:46:00 +0000</pubDate><description>The Sell tab checks an endpoint like a buyer would before listing: 402 payment details, market, speed, CORS and refusal of unpaid calls.</description></item>
+<item><title>Five new APIs on the market</title><link>https://www.kazvo.xyz/app#market</link><guid isPermaLink="false">kazvo-2026-12-22T08:45:00Z</guid><pubDate>Tue, 22 Dec 2026 08:45:00 +0000</pubDate><description>Five new per-call APIs: Tx explain, Token holders, Contract check, Wallet activity and Pons new launches.</description></item>
 <item><title>Public agent pages</title><link>https://www.kazvo.xyz/agent/1</link><guid isPermaLink="false">kazvo-2026-12-22T05:42:00Z</guid><pubDate>Tue, 22 Dec 2026 05:42:00 +0000</pubDate><description>Every agent has a public page at kazvo.xyz/agent/&lt;number&gt; with its limits, spend per API and latest calls.</description></item>
 <item><title>Starter code for your agent</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-22T05:41:00Z</guid><pubDate>Tue, 22 Dec 2026 05:41:00 +0000</pubDate><description>Ready-to-copy Node, Python and MCP config for each agent, filled in with its number and the chosen API.</description></item>
 <item><title>Emergency stop</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-22T05:40:00Z</guid><pubDate>Tue, 22 Dec 2026 05:40:00 +0000</pubDate><description>Emergency stop in the Agent tab: pause the agent and take all its credits back in one flow.</description></item>
