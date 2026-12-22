@@ -15,7 +15,7 @@ function chart(daily) {
     for (const [v, c] of [[d.delivered, G], [d.refunded, R], [d.open, Y]]) { if (!v) continue; const h = (H - P.t - P.b) * v / max; top -= h; out += `<rect x="${x}" y="${top}" width="${w}" height="${h}" rx="2" fill="${c}"/>`; }
     return `<g><title>${d.day}: ${d.calls} calls, ${d.delivered} delivered, ${d.refunded} refunded, ${usd(d.volumeUsd)}</title><rect x="${P.l + i * bw}" y="${P.t}" width="${bw}" height="${H - P.t - P.b}" fill="transparent"/>${out}</g>`;
   }).join('');
-  const lab = daily.map((d, i) => i % 10 === 0 || i === n - 1 ? `<text x="${P.l + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle">${d.day.slice(5)}</text>` : '').join('');
+  const lab = daily.map((d, i) => i % 10 === 0 || i === n - 1 ? `<text x="${i === n - 1 ? W - P.r : P.l + i * bw + bw / 2}" y="${H - 8}" text-anchor="${i === n - 1 ? 'end' : 'middle'}">${d.day.slice(5)}</text>` : '').join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Paid API calls per day, last 30 days">${grid}${bars}${lab}</svg>
     <div class="lgd"><span><i style="background:${G}"></i>Delivered</span><span><i style="background:${R}"></i>Refunded (late)</span><span><i style="background:${Y}"></i>Waiting</span></div>`;
 }

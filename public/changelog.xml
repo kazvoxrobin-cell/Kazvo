@@ -5,7 +5,10 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Tue, 22 Dec 2026 08:46:00 +0000</lastBuildDate>
+<lastBuildDate>Tue, 22 Dec 2026 11:22:00 +0000</lastBuildDate>
+<item><title>Token safety, one call</title><link>https://www.kazvo.xyz/s/14</link><guid isPermaLink="false">kazvo-2026-12-22T11:22:00Z</guid><pubDate>Tue, 22 Dec 2026 11:22:00 +0000</pubDate><description>Token safety: Contract check, Token holders and burns in one call with plain flags, for $0.007.</description></item>
+<item><title>Sample answers on API pages</title><link>https://www.kazvo.xyz/s/12</link><guid isPermaLink="false">kazvo-2026-12-22T11:21:00Z</guid><pubDate>Tue, 22 Dec 2026 11:21:00 +0000</pubDate><description>API pages show a real sample answer before you buy.</description></item>
+<item><title>Market stats</title><link>https://www.kazvo.xyz/stats</link><guid isPermaLink="false">kazvo-2026-12-22T11:20:00Z</guid><pubDate>Tue, 22 Dec 2026 11:20:00 +0000</pubDate><description>Public market stats: paid calls, refund rate, volume, agents and calls per day.</description></item>
 <item><title>Test your endpoint before you list</title><link>https://www.kazvo.xyz/app#sell</link><guid isPermaLink="false">kazvo-2026-12-22T08:46:00Z</guid><pubDate>Tue, 22 Dec 2026 08:46:00 +0000</pubDate><description>The Sell tab checks an endpoint like a buyer would before listing: 402 payment details, market, speed, CORS and refusal of unpaid calls.</description></item>
 <item><title>Five new APIs on the market</title><link>https://www.kazvo.xyz/app#market</link><guid isPermaLink="false">kazvo-2026-12-22T08:45:00Z</guid><pubDate>Tue, 22 Dec 2026 08:45:00 +0000</pubDate><description>Five new per-call APIs: Tx explain, Token holders, Contract check, Wallet activity and Pons new launches.</description></item>
 <item><title>Public agent pages</title><link>https://www.kazvo.xyz/agent/1</link><guid isPermaLink="false">kazvo-2026-12-22T05:42:00Z</guid><pubDate>Tue, 22 Dec 2026 05:42:00 +0000</pubDate><description>Every agent has a public page at kazvo.xyz/agent/&lt;number&gt; with its limits, spend per API and latest calls.</description></item>
