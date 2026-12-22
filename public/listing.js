@@ -34,6 +34,61 @@ function callList(calls, names) {
 }
 async function get(u) { const r = await fetch(u); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
 
+// Try it now + reviews on an API page. The wallet code loads only when someone presses a button.
+let TRY = null, CHAIN = null;
+const shortErr = e => { const m = String(e?.shortMessage || e?.reason || e?.message || e); if (/rejected|denied|cancel/i.test(m) || e?.code === 'ACTION_REJECTED') return 'You cancelled it in your wallet.';
+  const k = { NO_ACCOUNT: 'This wallet has no agent yet. Create one in the app first.', LOW_BALANCE: 'Your agent has too few credits. Fund it in the app.', OVER_CALL_CAP: 'This API costs more than your agent\'s per-call cap. Raise it in the app.', OVER_DAILY_CAP: 'Your agent reached its daily cap.', PAUSED: 'Your agent is paused.', NOT_ALLOWED: 'Your agent only buys allowlisted APIs.', NO_GAS: 'Your wallet needs a little ETH on Robinhood Chain for the fee.', SELLER_DOWN: 'The seller did not answer. The call refunds after its deadline.' };
+  const hit = Object.keys(k).find(x => m.includes(x)); return hit ? k[hit] : m.slice(0, 160); };
+async function chainNow() { if (!CHAIN) { const { createChain } = await import('/chain.js'); CHAIN = await createChain(TRY.cfg); } return CHAIN; }
+async function loadReviews(id) {
+  try {
+    const j = await get('/api/review?service=' + id);
+    $('#revlist').innerHTML = j.reviews.length ? j.reviews.map(r => `<div class="rv"><p>${esc(r.text)}</p><small>${esc(short(r.by))} · agent ${esc(r.agent)} · call #${r.call} ${r.outcome === 'Refunded' ? '(refunded)' : ''} · ${ago(r.at)}</small></div>`).join('') : '<p class="muted2">No reviews yet.</p>';
+  } catch { $('#revlist').innerHTML = '<p class="muted2">Could not read reviews right now.</p>'; }
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-try],[data-revopen],[data-revpost]'); if (!t || !TRY) return;
+  const { s, inp } = TRY;
+  if (t.dataset.try) {
+    const out = $('#pgout'), v = ($('#pgin')?.value || '').trim();
+    if (inp && !v) { out.innerHTML = '<p class="muted2" style="margin-top:10px">Fill in the input first.</p>'; return; }
+    t.disabled = true; out.innerHTML = '<p class="muted2" style="margin-top:10px">Connect your wallet, then confirm the payment…</p>';
+    try {
+      const c = await chainNow(), st = await c.state();
+      if (!st.account) throw new Error('NO_ACCOUNT');
+      out.innerHTML = `<p class="muted2" style="margin-top:10px">Paying from agent "${esc(st.account.name)}". Confirm in your wallet, then wait for the answer…</p>`;
+      const r = await c.openCall(s.id, Number(s.price), s.endpoint, inp ? JSON.stringify({ [inp.key]: v }) : '{}');
+      out.innerHTML = `<p class="muted2" style="margin:10px 0 8px">Call #${esc(r.callId)} answered${r.tx ? ` · <a href="${EXPLORER}/tx/${esc(r.tx)}" target="_blank" rel="noopener" style="color:#fff">delivery</a>` : ''}</p><pre class="snip" style="max-height:420px;overflow:auto">${esc(typeof r.result === 'string' ? r.result : JSON.stringify(r.result, null, 2))}</pre>`;
+    } catch (err) { out.innerHTML = `<p class="muted2" style="margin-top:10px;color:#ffb3b3">${esc(shortErr(err))}${/NO_ACCOUNT|LOW_BALANCE|OVER_CALL_CAP/.test(String(err?.message)) ? ' <a href="/app#agent" style="color:#fff">Open the app</a>' : ''}</p>`; }
+    t.disabled = false; return;
+  }
+  if (t.dataset.revopen) {
+    const f = $('#revform'); f.innerHTML = '<p class="muted2">Connect your wallet to find your calls of this API…</p>';
+    try {
+      const c = await chainNow(), st = await c.state();
+      const mine = (st.calls || []).filter(x => x.mine && x.serviceId === s.id && x.status !== 'Open');
+      if (!mine.length) { f.innerHTML = '<p class="muted2">This wallet has no finished calls of this API yet. Buy one above, then review it.</p>'; return; }
+      f.innerHTML = `<select id="revcall" class="pgin" aria-label="Your call">${mine.map(x => `<option value="${x.id}">Call #${x.id} · ${esc(x.status)}</option>`).join('')}</select><textarea id="revtext" class="pgin" rows="3" maxlength="280" placeholder="What was it like? (280 characters)"></textarea><div class="pgbtns"><button type="button" data-revpost="1" class="pgb">Sign and post</button></div><p id="revmsg" class="muted2"></p>`;
+    } catch (err) { f.innerHTML = `<p class="muted2" style="color:#ffb3b3">${esc(shortErr(err))}</p>`; }
+    return;
+  }
+  if (t.dataset.revpost) {
+    const call = $('#revcall').value, text = $('#revtext').value.replace(/\s+/g, ' ').trim(), msg = $('#revmsg');
+    if (text.length < 3) { msg.textContent = 'Write at least a few words.'; return; }
+    t.disabled = true; msg.textContent = 'Sign the review in your wallet. It is free and sends no transaction.';
+    try {
+      const { autoConnect, connectWallet } = await import('/wallet.js'), { BrowserProvider } = await import('/vendor/ethers.min.js');
+      const w = (await autoConnect()) || (await connectWallet());
+      const signer = await new BrowserProvider(w.provider).getSigner();
+      const signature = await signer.signMessage(`Kazvo review\nCall: ${call}\nService: ${s.id}\nText: ${text}`);
+      const r = await fetch('/api/review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ call, text, signature }) }), j = await r.json();
+      if (!r.ok) throw new Error({ not_the_buyer: 'That wallet did not pay for this call.', call_not_finished: 'That call is not finished yet.', text_3_to_280_chars: 'Keep it between 3 and 280 characters.' }[j.error] || j.error);
+      msg.textContent = 'Posted. Thank you.'; loadReviews(s.id);
+    } catch (err) { msg.textContent = shortErr(err); }
+    t.disabled = false;
+  }
+});
+
 async function service(id) {
   const [data, cfg] = await Promise.all([get('/api/services'), get('/config.json').catch(() => ({}))]);
   const s = data.services.find(x => x.id === id);
@@ -50,10 +105,13 @@ async function service(id) {
     + stat('Rated good', rating(s.good, s.bad)) + stat('Rank score', num(s.rankScore, 1)) + stat('Paid volume', usd(s.volume)) + stat('Seller stake', kz(s.sellerStake) + ' KAZVO');
   const others = data.services.filter(x => x.seller === s.seller && x.id !== s.id);
   const own = /^https:\/\/(www\.)?kazvo\.xyz\/api\/demo\//.test(s.endpoint);
-  $('#more').innerHTML = `${own ? `<div class="card blk"><h2>What you get</h2><p class="muted2" style="margin-bottom:12px">A real answer from this API, made with a fixed example input and refreshed every few hours. Free to look at; your own lookups are paid per call.</p><div id="sample"><button type="button" data-sample="${s.id}" style="min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:#fff;color:#000;font:500 .95rem inherit;cursor:pointer">Show a sample answer</button></div></div>` : ''}<div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>
+  const inp = cfg.services?.[pathOf(s.endpoint)]?.input; TRY = { s, cfg, inp };
+  $('#more').innerHTML = `<div class="card blk" id="try"><h2>Try it now</h2><p class="muted2" style="margin-bottom:12px">Buy one real call with your own agent, right here: ${usd(s.price)}, paid into escrow on Robinhood Chain and refunded if the answer is late. You need a funded agent from the <a href="/app#agent" style="color:#fff">app</a>.</p>${inp ? `<input id="pgin" class="pgin" placeholder="${esc(inp.label || inp.key)}: ${esc(inp.placeholder || '')}" aria-label="${esc(inp.label || inp.key)}">` : ''}<div class="pgbtns"><button type="button" data-try="1" class="pgb">Buy one call · ${usd(s.price)}</button></div><div id="pgout"></div></div>
+    <div class="card blk" id="rev"><h2>Reviews</h2><div id="revlist"><p class="muted2">Reading…</p></div><div id="revform"><button type="button" data-revopen="1" class="pgb ghost2">Write a review</button></div><p class="muted2" style="margin-top:12px;font-size:.85rem">Only wallets whose agent paid for a finished call of this API can review it, one review per call, signed with the wallet (no gas).</p></div>${own ? `<div class="card blk"><h2>What you get</h2><p class="muted2" style="margin-bottom:12px">A real answer from this API, made with a fixed example input and refreshed every few hours. Free to look at; your own lookups are paid per call.</p><div id="sample"><button type="button" data-sample="${s.id}" style="min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:#fff;color:#000;font:500 .95rem inherit;cursor:pointer">Show a sample answer</button></div></div>` : ''}<div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>
     <div class="card blk"><h2>For agents</h2><p class="muted2" style="margin-bottom:12px">Buy it from your own agent with the <a href="/docs#mcp" style="color:#fff">MCP server</a> or <a href="/sdk/buyer.mjs" style="color:#fff">buyer.mjs</a>. Calling the endpoint without payment answers 402 with the price and next step.</p>
     <pre class="snip">serviceId  ${s.id}\nprice      ${esc(String(s.price))} credit units (${usd(s.price)})\nendpoint   ${esc(s.endpoint)}\nmarket     ${esc(data.market || '')}\nchain      Robinhood Chain, id 4663</pre></div>
     ${others.length ? `<div class="card blk"><h2>More from this seller</h2><div class="svcs">${others.slice(0, 6).map(x => `<a class="card" href="/s/${x.id}"><b>${esc(x.name)}</b><small>A${x.id} · ${usd(x.price)} · ${x.delivered} delivered</small></a>`).join('')}</div></div>` : ''}`;
+  loadReviews(s.id);
   get('/api/calls?service=' + s.id).then(j => { $('#calls').innerHTML = callList(j.calls); }).catch(() => { $('#calls').innerHTML = '<p class="muted2">Could not read recent calls right now.</p>'; });
 }
 
