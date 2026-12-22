@@ -5,6 +5,7 @@ const ABI = [
   'function serviceCount() view returns (uint256)',
   'function callCount() view returns (uint256)',
   'function accountCount() view returns (uint256)',
+  'function allowed(uint256,uint256) view returns (bool)',
   'function getAccount(uint256) view returns (tuple(address owner,address agentKey,uint128 balance,uint128 perCall,uint128 dailyCap,uint128 spent,uint64 day,bool paused,bool allowlistOnly,string name))',
   'function getService(uint256) view returns (tuple(address seller,uint128 price,uint32 deliverWithin,bool active,uint64 delivered,uint64 refunded,uint64 good,uint64 bad,uint128 volume,string name,string endpoint))',
   'function getCall(uint256) view returns (tuple(uint256 accountId,uint256 serviceId,uint128 price,uint64 openedAt,uint64 deliverBy,uint8 status,bool rated,bytes32 inputHash,bytes32 resultHash))',
