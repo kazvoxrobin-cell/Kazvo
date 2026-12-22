@@ -18,6 +18,15 @@ const seg = (location.pathname.split('/').filter(Boolean)[1] || '').replace(/\.h
 const fail = m => { $('#eye').textContent = kind === 'service' ? 'API listing' : kind === 'agent' ? 'AI agent' : 'Seller'; $('#title').textContent = 'Not found'; $('#err').hidden = false; $('#err').textContent = m; };
 const stat = (k, v) => `<div class="card"><dt>${k}</dt><dd>${v}</dd></div>`;
 const share = (text, url) => `<a href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}" target="_blank" rel="noopener">Share on X</a><button type="button" data-copy="${esc(url)}">Copy link</button>`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-sample]'); if (!b) return;
+  b.disabled = true; b.textContent = 'Asking the API…';
+  try {
+    const r = await fetch('/api/sample?service=' + b.dataset.sample), j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    $('#sample').innerHTML = `<p class="muted2" style="margin-bottom:8px">Input</p><pre class="snip">${esc(JSON.stringify(j.input))}</pre><p class="muted2" style="margin:14px 0 8px">Answer, ${esc(j.at.slice(0, 16).replace('T', ' '))} UTC</p><pre class="snip" style="max-height:420px;overflow:auto">${esc(JSON.stringify(j.output, null, 2))}</pre>`;
+  } catch { b.disabled = false; b.textContent = 'Could not load it. Try again'; }
+});
 document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (!b) return; navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy link', 1500); }); });
 function callList(calls, names) {
   if (!calls.length) return '<p class="muted2">No calls in the newest part of the record yet.</p>';
@@ -40,7 +49,8 @@ async function service(id) {
   $('#stats').innerHTML = stat('Price per call', usd(s.price)) + stat('Must answer within', window_(s.deliverWithin)) + stat('Delivered', num(s.delivered, 0)) + stat('Refunded (late)', num(s.refunded, 0))
     + stat('Rated good', rating(s.good, s.bad)) + stat('Rank score', num(s.rankScore, 1)) + stat('Paid volume', usd(s.volume)) + stat('Seller stake', kz(s.sellerStake) + ' KAZVO');
   const others = data.services.filter(x => x.seller === s.seller && x.id !== s.id);
-  $('#more').innerHTML = `<div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>
+  const own = /^https:\/\/(www\.)?kazvo\.xyz\/api\/demo\//.test(s.endpoint);
+  $('#more').innerHTML = `${own ? `<div class="card blk"><h2>What you get</h2><p class="muted2" style="margin-bottom:12px">A real answer from this API, made with a fixed example input and refreshed every few hours. Free to look at; your own lookups are paid per call.</p><div id="sample"><button type="button" data-sample="${s.id}" style="min-height:44px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:#fff;color:#000;font:500 .95rem inherit;cursor:pointer">Show a sample answer</button></div></div>` : ''}<div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>
     <div class="card blk"><h2>For agents</h2><p class="muted2" style="margin-bottom:12px">Buy it from your own agent with the <a href="/docs#mcp" style="color:#fff">MCP server</a> or <a href="/sdk/buyer.mjs" style="color:#fff">buyer.mjs</a>. Calling the endpoint without payment answers 402 with the price and next step.</p>
     <pre class="snip">serviceId  ${s.id}\nprice      ${esc(String(s.price))} credit units (${usd(s.price)})\nendpoint   ${esc(s.endpoint)}\nmarket     ${esc(data.market || '')}\nchain      Robinhood Chain, id 4663</pre></div>
     ${others.length ? `<div class="card blk"><h2>More from this seller</h2><div class="svcs">${others.slice(0, 6).map(x => `<a class="card" href="/s/${x.id}"><b>${esc(x.name)}</b><small>A${x.id} · ${usd(x.price)} · ${x.delivered} delivered</small></a>`).join('')}</div></div>` : ''}`;
