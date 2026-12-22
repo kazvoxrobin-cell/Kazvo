@@ -23,6 +23,10 @@
     {
       "source": "/seller/:addr",
       "destination": "/api/page?kind=seller&addr=:addr"
+    },
+    {
+      "source": "/agent/:id",
+      "destination": "/api/page?kind=agent&id=:id"
     }
   ]
 }

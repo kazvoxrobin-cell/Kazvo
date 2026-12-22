@@ -14,60 +14,7 @@ const window_ = s => s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min'
 const ago = t => { const d = Date.now() / 1000 - t; return d < 90 ? 'just now' : d < 5400 ? Math.round(d / 60) + ' min ago' : d < 129600 ? Math.round(d / 3600) + ' h ago' : Math.round(d / 86400) + ' d ago'; };
 const pathOf = u => { try { return new URL(u).pathname; } catch { return ''; } };
 const kind = document.body.dataset.kind;
-const seg = (location.pathname.split('/').filter(Boolean)[1] || '').replace(/\.html$/, '') || new URLSearchParams(location.search).get(kind === 'service' ? 'id' : 'address') || '';
-const fail = m => { $('#eye').textContent = kind === 'service' ? 'API listing' : 'Seller'; $('#title').textContent = 'Not found'; $('#err').hidden = false; $('#err').textContent = m; };
-const stat = (k, v) => `<div class="card"><dt>${k}</dt><dd>${v}</dd></div>`;
-const share = (text, url) => `<a href="https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}" target="_blank" rel="noopener">Share on X</a><button type="button" data-copy="${esc(url)}">Copy link</button>`;
-document.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (!b) return; navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy link', 1500); }); });
-function callList(calls, names) {
-  if (!calls.length) return '<p class="muted2">No calls in the newest part of the record yet.</p>';
-  return calls.map(c => `<div class="ln"><span class="k ${esc(c.status)}">${esc(c.status === 'Open' ? 'Waiting' : c.status)}</span><span class="n">#${c.id}${names ? ' ' + esc(names[c.serviceId] || 'A' + c.serviceId) : ''}</span><span class="p">${usd(c.price)}</span><span class="t">${ago(c.openedAt)}</span></div>`).join('');
-}
-async function get(u) { const r = await fetch(u); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j; }
-
-async function service(id) {
-  const [data, cfg] = await Promise.all([get('/api/services'), get('/config.json').catch(() => ({}))]);
-  const s = data.services.find(x => x.id === id);
-  if (!s) return fail(`There is no listing A${id} among the newest ${data.services.length} on the market.`);
-  const about = cfg.services?.[pathOf(s.endpoint)]?.about || cfg.about?.[s.id] || '';
-  const url = location.origin + '/s/' + s.id;
-  document.title = `${s.name} | Kazvo`;
-  $('#eye').textContent = `API listing · A${s.id} · Robinhood Chain`;
-  $('#title').textContent = s.name;
-  $('#lead').innerHTML = `${about ? esc(about) + (/[.!?]$/.test(about) ? ' ' : '. ') : ''}Sold by <a href="/seller/${esc(s.seller)}" style="color:#fff">${esc(short(s.seller))}</a>. Agents pay per call; the payment waits in escrow and goes back to the buyer if the answer is late.`;
-  $('#badges').innerHTML = `<em class="${s.active ? 'ok' : 'off'}">${s.active ? 'Live' : 'Switched off'}</em>${s.staked ? `<em class="on">Staked ${kz(s.sellerStake)} KAZVO</em>` : ''}${s.deposit?.backed ? '<em class="on">Deposit backed</em>' : ''}${s.stakeBoost > 1 ? `<em>Rank boost x${s.stakeBoost}</em>` : ''}${s.featured ? `<em class="ft">${s.featured.by === 'burn' ? 'Featured · boosted' : 'Featured'}</em>` : ''}${s.sellerTier ? `<em>${esc(s.sellerTier)} holder seller</em>` : ''}`;
-  $('#acts').innerHTML = `<a class="p" href="/app#market">Buy a call in the app</a>${share(`${s.name} on Kazvo: an API AI agents can pay per call on Robinhood Chain. ${s.delivered} delivered so far.`, url)}`;
-  $('#stats').innerHTML = stat('Price per call', usd(s.price)) + stat('Must answer within', window_(s.deliverWithin)) + stat('Delivered', num(s.delivered, 0)) + stat('Refunded (late)', num(s.refunded, 0))
-    + stat('Rated good', rating(s.good, s.bad)) + stat('Rank score', num(s.rankScore, 1)) + stat('Paid volume', usd(s.volume)) + stat('Seller stake', kz(s.sellerStake) + ' KAZVO');
-  const others = data.services.filter(x => x.seller === s.seller && x.id !== s.id);
-  $('#more').innerHTML = `<div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>
-    <div class="card blk"><h2>For agents</h2><p class="muted2" style="margin-bottom:12px">Buy it from your own agent with the <a href="/docs#mcp" style="color:#fff">MCP server</a> or <a href="/sdk/buyer.mjs" style="color:#fff">buyer.mjs</a>. Calling the endpoint without payment answers 402 with the price and next step.</p>
-    <pre class="snip">serviceId  ${s.id}\nprice      ${esc(String(s.price))} credit units (${usd(s.price)})\nendpoint   ${esc(s.endpoint)}\nmarket     ${esc(data.market || '')}\nchain      Robinhood Chain, id 4663</pre></div>
-    ${others.length ? `<div class="card blk"><h2>More from this seller</h2><div class="svcs">${others.slice(0, 6).map(x => `<a class="card" href="/s/${x.id}"><b>${esc(x.name)}</b><small>A${x.id} · ${usd(x.price)} · ${x.delivered} delivered</small></a>`).join('')}</div></div>` : ''}`;
-  get('/api/calls?service=' + s.id).then(j => { $('#calls').innerHTML = callList(j.calls); }).catch(() => { $('#calls').innerHTML = '<p class="muted2">Could not read recent calls right now.</p>'; });
-}
-
-async function seller(addr) {
-  const data = await get('/api/services');
-  const mine = data.services.filter(x => x.seller.toLowerCase() === addr.toLowerCase());
-  const a = mine[0]?.seller || addr, url = location.origin + '/seller/' + a;
-  document.title = `Seller ${short(a)} | Kazvo`;
-  $('#eye').textContent = 'Seller profile · Robinhood Chain';
-  $('#title').textContent = short(a);
-  if (!mine.length) { $('#lead').innerHTML = `No listings from <a href="${EXPLORER}/address/${esc(a)}" target="_blank" rel="noopener" style="color:#fff">${esc(a)}</a> on the market yet.`; return; }
-  const t = mine.reduce((o, x) => ({ d: o.d + x.delivered, r: o.r + x.refunded, g: o.g + x.good, b: o.b + x.bad, v: o.v + big(x.volume) }), { d: 0, r: 0, g: 0, b: 0, v: 0n });
-  const s0 = mine[0], live = mine.filter(x => x.active).length;
-  $('#lead').innerHTML = `Wallet <a href="${EXPLORER}/address/${esc(a)}" target="_blank" rel="noopener" style="color:#fff">${esc(a)}</a>. ${mine.length} listing${mine.length > 1 ? 's' : ''} on Kazvo, ${live} live. Every number is read from the market contract.`;
-  $('#badges').innerHTML = `${s0.staked ? `<em class="on">Staked ${kz(s0.sellerStake)} KAZVO</em>` : '<em>Not staked</em>'}${s0.stakeBoost > 1 ? `<em>Rank boost x${s0.stakeBoost}</em>` : ''}${mine.some(x => x.deposit?.backed) ? '<em class="on">Deposit backed</em>' : ''}${s0.sellerTier ? `<em>KAZVO ${esc(s0.sellerTier)}</em>` : ''}${mine.some(x => x.featured) ? '<em class="ft">Featured</em>' : ''}`;
-  $('#acts').innerHTML = `<a class="p" href="/leaderboard">See the leaderboard</a>${share(`Seller ${short(a)} on Kazvo: ${t.d} API calls delivered to AI agents on Robinhood Chain.`, url)}`;
-  $('#stats').innerHTML = stat('Listings', mine.length) + stat('Delivered', num(t.d, 0)) + stat('Refunded (late)', num(t.r, 0)) + stat('Rated good', rating(t.g, t.b))
-    + stat('Paid volume', usd(t.v)) + stat('Earned, 99%', usd(t.v * 99n / 100n)) + stat('KAZVO staked', kz(s0.sellerStake)) + stat('Best rank score', num(Math.max(...mine.map(x => x.rankScore)), 1));
-  const names = Object.fromEntries(mine.map(x => [x.id, x.name]));
-  $('#more').innerHTML = `<div class="card blk"><h2>Listings</h2><div class="svcs">${mine.map(x => `<a class="card" href="/s/${x.id}"><b>${esc(x.name)}</b><small>A${x.id} · ${usd(x.price)} · ${x.active ? 'Live' : 'Off'}</small><small>${x.delivered} delivered · ${x.refunded} late · score ${num(x.rankScore, 1)}</small></a>`).join('')}</div></div>
-    <div class="card blk"><h2>Recent calls</h2><div id="calls"><p class="muted2">Reading the chain…</p></div></div>`;
-  get('/api/calls?seller=' + a).then(j => { $('#calls').innerHTML = callList(j.calls, names); }).catch(() => { $('#calls').innerHTML = '<p class="muted2">Could not read recent calls right now.</p>'; });
-}
-
-(kind === 'service' ? (/^\d+$/.test(seg) ? service(Number(seg)) : Promise.resolve(fail('That link has no listing number.')))
+const seg = (location.pathname.split('/').filter(Boolean)[1] || '').replace(/\.html$/, '') || new URLSearchParams(location.search).get(kind === 'service' ? (/^\d+$/.test(seg) ? service(Number(seg)) : Promise.resolve(fail('That link has no listing number.')))
+  : kind === 'agent' ? (/^\d+$/.test(seg) ? agent(Number(seg)) : Promise.resolve(fail('That link has no agent number.')))
   : (/^0x[0-9a-fA-F]{40}$/.test(seg) ? seller(seg) : Promise.resolve(fail('That link has no seller address.'))))
-  .catch(e => fail('Could not read the market right now (' + String(e.message || e).slice(0, 60) + '). Try again in a moment.'));
+  .catch(e => fail(e.message === 'none' ? 'There is no agent with that number.' : 'Could not read the market right now (' + String(e.message || e).slice(0, 60) + '). Try again in a moment.'));

@@ -70,6 +70,87 @@ const guide = () => {
     <ol>${steps.map(([t, d, ok, act], i) => `<li class="${ok ? 'ok' : i === next ? 'now' : ''}"><i aria-hidden="true">${ok ? '✓' : i + 1}</i><div><b>${t}</b>${i === next ? `<p class="muted">${d}</p>${act ? `<div class="row2">${act}</div>` : ''}` : ''}</div></li>`).join('')}</ol>
     <button class="linkish" data-do="hideguide">Hide this guide</button></div>`;
 };
+// Starter code for the selected agent: Node (buyer.mjs), Python (web3.py) or an MCP client config.
+// Only public values go in it; the agent key stays in the AGENT_KEY environment variable.
+let stLang = 'node', stSvc = '';
+const starter = a => {
+  const svcs = S.services.filter(s => s.active); if (!svcs.length) return '';
+  let s = svcs.find(x => String(x.id) === stSvc) || svcs[0]; const inp = info(s).input;
+  const input = inp ? { [inp.key]: inp.placeholder || '' } : {}, js = JSON.stringify(input), price = Math.min(s.price, a.perCall);
+  s = { ...s, endpoint: s.endpoint || 'https://seller.example/endpoint' };
+  const M = cfg.market || '0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23', RPC = 'https://rpc.mainnet.chain.robinhood.com';
+  const code = {
+    node: `// npm install ethers, and save https://www.kazvo.xyz/sdk/buyer.mjs next to this file.
+// Run: AGENT_KEY=0x... node buy.mjs
+import { buy } from './buyer.mjs';
+
+const trusted = { rpc: '${RPC}', chainId: 4663, market: '${M}' };
+const r = await buy({
+  url: '${s.endpoint}',
+  input: ${js},
+  accountId: ${a.id},        // agent "${a.name}"
+  serviceId: ${s.id},        // ${s.name}
+  maxPrice: ${price},        // $${(price / 1e6).toFixed(4)}, 6 decimals
+  agentKey: process.env.AGENT_KEY,
+  trusted
+});
+console.log(r.callId, r.result);`,
+    python: `# pip install web3 requests
+# Run: AGENT_KEY=0x... python buy.py
+import os, json, requests
+from web3 import Web3
+from eth_account.messages import encode_defunct
+
+RPC, CHAIN, MARKET = "${RPC}", 4663, "${M}"
+ACCOUNT_ID, SERVICE_ID = ${a.id}, ${s.id}      # agent "${a.name}", ${s.name}
+URL, MAX_PRICE = "${s.endpoint}", ${price}  # $${(price / 1e6).toFixed(4)}, 6 decimals
+INPUT = ${js.replace(/"/g, '"')}
+
+ABI = [{"type": "function", "name": "openCall", "stateMutability": "nonpayable", "outputs": [{"type": "uint256"}],
+         "inputs": [{"type": "uint256"}, {"type": "uint256"}, {"type": "uint128"}, {"type": "bytes32"}]},
+       {"type": "event", "name": "CallOpened", "anonymous": False, "inputs": [
+         {"name": "callId", "type": "uint256", "indexed": True}, {"name": "accountId", "type": "uint256", "indexed": True},
+         {"name": "serviceId", "type": "uint256", "indexed": True}, {"name": "price", "type": "uint256", "indexed": False},
+         {"name": "inputHash", "type": "bytes32", "indexed": False}]}]
+
+w3 = Web3(Web3.HTTPProvider(RPC))
+agent = w3.eth.account.from_key(os.environ["AGENT_KEY"])
+market = w3.eth.contract(address=Web3.to_checksum_address(MARKET), abi=ABI)
+body = json.dumps(INPUT, separators=(",", ":"))
+
+# 1. Pay into escrow
+tx = market.functions.openCall(ACCOUNT_ID, SERVICE_ID, MAX_PRICE, Web3.keccak(text=body)).build_transaction(
+    {"from": agent.address, "nonce": w3.eth.get_transaction_count(agent.address), "chainId": CHAIN})
+rc = w3.eth.wait_for_transaction_receipt(w3.eth.send_raw_transaction(agent.sign_transaction(tx).raw_transaction))
+call_id = market.events.CallOpened().process_receipt(rc)[0]["args"]["callId"]
+
+# 2. Ask the seller, proving the call is ours
+sig = agent.sign_message(encode_defunct(text=f"Kazvo call {call_id} on {CHAIN}:{MARKET.lower()}")).signature.hex()
+sig = sig if sig.startswith("0x") else "0x" + sig
+r = requests.post(URL, data=body, headers={"Content-Type": "application/json", "X-Call-Id": str(call_id), "X-Call-Signature": sig})
+print(call_id, r.status_code, r.text)
+# No answer by the deadline? Refund it from the app's Calls tab, or: node agent-example.mjs refund <call id>`,
+    mcp: `{
+  "mcpServers": {
+    "kazvo": {
+      "command": "node",
+      "args": ["/path/to/kazvo-mcp.mjs"],
+      "env": {
+        "AGENT_KEY": "0x... the key of agent \\"${a.name}\\"",
+        "MAX_PRICE": "${a.perCall}"
+      }
+    }
+  }
+}
+// Save https://www.kazvo.xyz/sdk/kazvo-mcp.mjs and run: npm install ethers
+// The server finds agent #${a.id} from its key and can buy any listed API up to $${(a.perCall / 1e6).toFixed(4)} a call.`
+  }[stLang];
+  return `<div class="panel starter"><h3>Use this agent</h3><p class="muted">Copy, set <span class="code">AGENT_KEY</span> to the key you saved, and run. The code holds no secret.</p>
+    <div class="chips" style="margin-top:14px">${[['node', 'Node'], ['python', 'Python'], ['mcp', 'MCP config']].map(([k, v]) => `<button class="chip${stLang === k ? ' on' : ''}" data-lang="${k}">${v}</button>`).join('')}</div>
+    ${stLang === 'mcp' ? '' : `<label style="margin-top:6px">API to buy<select id="stsvc">${svcs.map(x => `<option value="${x.id}"${x.id === s.id ? ' selected' : ''}>A${x.id} ${esc(x.name)} · ${f(x.price)}</option>`).join('')}</select></label>`}
+    ${s.price > a.perCall && stLang !== 'mcp' ? `<p class="warn">This API costs ${f(s.price)}, above this agent's ${f(a.perCall)} per-call cap. Raise the cap in Limits first.</p>` : ''}
+    <pre class="snip" id="stcode">${esc(code)}</pre><div class="row2"><button data-do="copycode">Copy code</button></div></div>`;
+};
 const views = {
   market: () => `${intro()}${guide()}<input class="find" id="find" type="search" aria-label="Search services" placeholder="Search services" value="${esc(query)}"><div id="cards">${cards()}</div>`,
   agent: () => {
@@ -89,12 +170,12 @@ const views = {
     const low = a.balance < (cheapest?.price || a.perCall) * 3;
     const left = Math.max(0, a.dailyCap - a.spent);
     return `${guide()}${chips}${made}<div class="panels"><div class="panel"><h3>${esc(a.name)}${a.paused ? ' (paused)' : ''}</h3><p class="big">${f(a.balance)}</p>${low ? `<p class="warn">Running low: about ${cheapest ? Math.floor(a.balance / cheapest.price) : 0} cheap calls left. Add credits below.</p>` : ''}<p class="muted">Spent today: ${f(a.spent)} of ${f(a.dailyCap)}, ${f(left)} left</p><progress aria-label="Spent today" max="${a.dailyCap || 1}" value="${a.spent}"></progress>
-      <p class="muted" style="margin-top:10px">Agent key <span class="code">${esc(a.agentKey.slice(0, 6) + '…' + a.agentKey.slice(-4))}</span></p>
-      <div class="row2"><button data-do="pause" class="${a.paused ? '' : 'ghost'}">${a.paused ? 'Resume agent' : 'Pause agent'}</button>${cheapest ? `<button data-do="testcall" data-id="${cheapest.id}" class="ghost">Run test call · ${f(cheapest.price)}</button>` : ''}</div>${field('fund', 'Add credits, USD', '5', 'Fund')}${field('withdraw', 'Take credits back, USD', '1', 'Withdraw')}</div>
+      <p class="muted" style="margin-top:10px">Agent key <span class="code">${esc(a.agentKey.slice(0, 6) + '…' + a.agentKey.slice(-4))}</span>${S.mode === 'chain' ? ` · <a href="/agent/${a.id}" style="color:inherit">Public page</a>` : ''}</p>
+      <div class="row2"><button data-do="pause" class="${a.paused ? '' : 'ghost'}">${a.paused ? 'Resume agent' : 'Pause agent'}</button><button data-do="stop" class="danger">Emergency stop</button>${cheapest ? `<button data-do="testcall" data-id="${cheapest.id}" class="ghost">Run test call · ${f(cheapest.price)}</button>` : ''}</div>${field('fund', 'Add credits, USD', '5', 'Fund')}${field('withdraw', 'Take credits back, USD', '1', 'Withdraw')}</div>
     <div class="panel"><h3>Spending</h3><div class="stats"><div><b>${h.length}</b><span>calls</span></div><div><b>${f(paid.reduce((t, c) => t + c.price, 0))}</b><span>paid</span></div><div><b>${back.length}</b><span>refunded</span></div><div><b>${open.length}</b><span>waiting</span></div></div>
       ${by.length ? `<h3 style="margin-top:22px;font-size:16px">By service</h3>${by.map(x => `<div class="line"><span>${esc(name(x.id))} <small>${x.n} call${x.n > 1 ? 's' : ''}</small></span><b>${f(x.sum)}</b></div>`).join('')}` : `<p class="muted" style="margin-top:14px">${h.length ? 'Nothing paid yet. Waiting calls show below.' : 'No calls yet. Try Run test call.'}</p>`}
       ${h.length ? `<h3 style="margin-top:22px;font-size:16px">Latest calls</h3>${h.slice(0, 8).map(c => `<div class="line"><span>#${c.id} ${esc(name(c.serviceId))}</span><span class="st ${c.status}">${c.status}</span></div>`).join('')}` : ''}</div>
-    <div class="panel"><h3>Limits</h3>${form('rules', input('Most it may pay per call, USD', 'per', a.perCall / 1e6) + input('Daily cap, USD', 'day', a.dailyCap / 1e6) + `<label class="check"><input type="checkbox" name="allow" ${a.allowlistOnly ? 'checked' : ''}>Only buy from allowed services</label>`, 'Save limits')}${a.allowlistOnly ? `<h3 style="margin-top:26px">Allowed services</h3>${S.services.map(s => `<label class="check" style="margin-top:12px"><input type="checkbox" data-allow="${s.id}" ${a.allowed.includes(s.id) ? 'checked' : ''}>A${s.id} ${esc(s.name)}</label>`).join('')}` : ''}</div></div>`; },
+    <div class="panel"><h3>Limits</h3>${form('rules', input('Most it may pay per call, USD', 'per', a.perCall / 1e6) + input('Daily cap, USD', 'day', a.dailyCap / 1e6) + `<label class="check"><input type="checkbox" name="allow" ${a.allowlistOnly ? 'checked' : ''}>Only buy from allowed services</label>`, 'Save limits')}${a.allowlistOnly ? `<h3 style="margin-top:26px">Allowed services</h3>${S.services.map(s => `<label class="check" style="margin-top:12px"><input type="checkbox" data-allow="${s.id}" ${a.allowed.includes(s.id) ? 'checked' : ''}>A${s.id} ${esc(s.name)}</label>`).join('')}` : ''}</div></div>${starter(a)}`; },
   sell: () => {
     const mine = S.services.filter(s => s.seller === 'you');
     const earned = mine.reduce((t, s) => t + Math.floor(s.volume * 99 / 100), 0), del = mine.reduce((t, s) => t + s.delivered, 0), ref = mine.reduce((t, s) => t + s.refunded, 0);
@@ -132,7 +213,7 @@ function render() {
   $('#view').innerHTML = views[tab]();
   keep.forEach(([k, v]) => { const e = document.getElementById(k); if (e) e.value = v; });
 }
-document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
+document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'stsvc') { stSvc = e.target.value; return render(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
   try { await fn(); toast(done); } catch (e) {
@@ -154,6 +235,13 @@ document.onclick = e => {
   if (b.dataset.do === 'genkey') { if (!api.newKey) return; pendingKey = api.newKey(); const el = document.getElementById('newkey'); if (el) el.value = pendingKey.address; return toast(pendingKey.privateKey ? 'New agent key made in your browser. You will see it once, right after the agent is created.' : 'Sandbox address filled in.'); }
   if (b.dataset.do === 'copyenv') { navigator.clipboard?.writeText(madeKey.env).then(() => toast('Copied. Keep it somewhere safe.')); return; }
   if (b.dataset.do === 'dlenv') { const u = URL.createObjectURL(new Blob([madeKey.env], { type: 'text/plain' })); const l = document.createElement('a'); l.href = u; l.download = 'kazvo-agent.env'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); return; }
+  if (b.dataset.lang) { stLang = b.dataset.lang; return render(); }
+  if (b.dataset.do === 'copycode') { navigator.clipboard?.writeText($('#stcode').textContent).then(() => toast('Code copied.')); return; }
+  if (b.dataset.do === 'stop') {
+    const a = S.account; if (!a) return;
+    if (!confirm(`Emergency stop for "${a.name}"?\n\n1. Pause it: its key can no longer buy anything.\n2. Take all its credits (${f(a.balance)}) back to your wallet's credits.\n\nYour wallet asks you to confirm each step. Calls already waiting finish or refund to the agent as usual.`)) return;
+    return run(async () => { if (!a.paused) await api.setRules({ paused: true }); const now = (await api.state()).account; if (now?.balance > 0) await api.withdraw(now.balance); }, 'Agent stopped: paused and emptied. Resume it any time.');
+  }
   if (b.dataset.do === 'donekey') { if (confirm('The key will not be shown again. Did you save it?')) { madeKey = null; render(); } return; }
   if (b.dataset.do === 'testcall') { const s = S.services.find(s => s.id === id); return run(async () => { const r = await api.openCall(id, s.price, s.endpoint, '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } }, S.mode === 'chain' ? 'Test call paid and answered. See the Calls tab.' : 'Test call opened. See the Calls tab.'); }
   if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); render(); return refreshSoon(); }

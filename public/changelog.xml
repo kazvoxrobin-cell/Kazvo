@@ -5,7 +5,10 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Tue, 22 Dec 2026 01:13:00 +0000</lastBuildDate>
+<lastBuildDate>Tue, 22 Dec 2026 05:42:00 +0000</lastBuildDate>
+<item><title>Public agent pages</title><link>https://www.kazvo.xyz/agent/1</link><guid isPermaLink="false">kazvo-2026-12-22T05:42:00Z</guid><pubDate>Tue, 22 Dec 2026 05:42:00 +0000</pubDate><description>Every agent has a public page at kazvo.xyz/agent/&lt;number&gt; with its limits, spend per API and latest calls.</description></item>
+<item><title>Starter code for your agent</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-22T05:41:00Z</guid><pubDate>Tue, 22 Dec 2026 05:41:00 +0000</pubDate><description>Ready-to-copy Node, Python and MCP config for each agent, filled in with its number and the chosen API.</description></item>
+<item><title>Emergency stop</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-22T05:40:00Z</guid><pubDate>Tue, 22 Dec 2026 05:40:00 +0000</pubDate><description>Emergency stop in the Agent tab: pause the agent and take all its credits back in one flow.</description></item>
 <item><title>Agent report for holders</title><link>https://www.kazvo.xyz/holders</link><guid isPermaLink="false">kazvo-2026-12-22T01:13:00Z</guid><pubDate>Tue, 22 Dec 2026 01:13:00 +0000</pubDate><description>New free holder service agent-report: balance, caps, spend by service and latest calls of any agent account.</description></item>
 <item><title>Holder badge on sellers</title><link>https://www.kazvo.xyz/leaderboard</link><guid isPermaLink="false">kazvo-2026-12-22T01:12:00Z</guid><pubDate>Tue, 22 Dec 2026 01:12:00 +0000</pubDate><description>A seller&#x27;s KAZVO holder tier now shows on its listings, public pages and the leaderboard.</description></item>
 <item><title>Featured for large holders</title><link>https://www.kazvo.xyz/boost</link><guid isPermaLink="false">kazvo-2026-12-22T01:11:00Z</guid><pubDate>Tue, 22 Dec 2026 01:11:00 +0000</pubDate><description>Sellers with 10,000,000 counted KAZVO are featured automatically across the market, homepage and API.</description></item>

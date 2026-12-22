@@ -6,7 +6,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const usd = v => '$' + (Number(v) / 1e6).toLocaleString('en-US', { maximumFractionDigits: 4 });
 const short = a => a.slice(0, 6) + '…' + a.slice(-4);
 export default async (req, res) => {
-  const q = req.query || {}, kind = q.kind === 'seller' ? 'seller' : 'service';
+  const q = req.query || {}, kind = ['seller', 'agent'].includes(q.kind) ? q.kind : 'service';
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'www.kazvo.xyz';
   let html;
   try {
@@ -25,6 +25,14 @@ export default async (req, res) => {
       title = `${s.name} | API on Kazvo`;
       desc = `${usd(s.price)} per call, paid by AI agents on Robinhood Chain. ${Number(s.delivered)} delivered, ${Number(s.refunded)} refunded${g + b ? `, ${Math.round(100 * g / (g + b))}% rated good` : ''}. Payment waits in escrow; late answers are refunded.`;
       url = `https://www.kazvo.xyz/s/${id}`;
+    } else if (kind === 'agent') {
+      const id = Number(q.id);
+      if (!(id >= 1)) throw new Error('bad agent');
+      const a = await m.getAccount(id);
+      if (/^0x0{40}$/i.test(a.owner)) throw new Error('no agent');
+      title = `Agent ${a.name} | Kazvo`;
+      desc = `An AI agent on Robinhood Chain that pays per API call through Kazvo escrow. Limits: ${usd(a.perCall)} per call, ${usd(a.dailyCap)} a day${a.paused ? '. Paused' : ''}. Its calls, spend and refunds, read from the chain.`;
+      url = `https://www.kazvo.xyz/agent/${id}`;
     } else {
       const a = String(q.addr || '');
       if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new Error('bad address');
