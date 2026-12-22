@@ -66,7 +66,9 @@ $('#seg').onclick = e => { const b = e.target.closest('button'); if (b) flow(b.d
 flow('ok');
 
 // Stake-weighted order from /api/services: on-time record times the seller's stake boost. Both lists below use it.
-const rank = (a, b) => ((b.rankScore ?? 0) - (a.rankScore ?? 0)) || a.id - b.id;
+// Featured listings (Burn to Boost first, then large holders) lead; the rest by rank score.
+const feat = s => s.featured ? (s.featured.by === 'burn' ? 2 : 1) : 0;
+const rank = (a, b) => (feat(b) - feat(a)) || ((b.rankScore ?? 0) - (a.rankScore ?? 0)) || a.id - b.id;
 // The live market's services, so the samples match what agents can really buy. Falls back to examples offline.
 async function liveList() {
   try {
@@ -98,7 +100,7 @@ async function liveList() {
   const ids = real.length === services.length ? real.map(s => s.id) : services.map(s => s.id);
   const link = (tx, label) => tx ? `<a href="${EXP}/tx/${tx}" target="_blank" rel="noopener" style="color:inherit">${label}</a>` : label;
   const kz = v => { const n = Number(BigInt(v) / 10n ** 14n) / 1e4; return n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 4 : 0 }) + ' KAZVO'; };
-  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}${real[k]?.staked ? '<em class="stk" title="Seller has KAZVO staked">Staked</em>' : ''}${real[k]?.deposit?.backed ? '<em class="stk dep" title="Listing has a KAZVO deposit">Deposit</em>' : ''}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
+  $('#slots').innerHTML = services.map((s, k) => `<button class="card slot" data-k="${k}" aria-pressed="false"><i>A${ids[k]}${real[k]?.featured ? '<em class="stk ft" title="Featured: Burn to Boost or a large KAZVO holder">Featured</em>' : ''}${real[k]?.staked ? '<em class="stk" title="Seller has KAZVO staked">Staked</em>' : ''}${real[k]?.deposit?.backed ? '<em class="stk dep" title="Listing has a KAZVO deposit">Deposit</em>' : ''}</i><span><b>${s.name}</b><small>${s.about}</small></span><span>${f(s.price)}</span></button>`).join('');
   $('#slots').onclick = e => {
     const b = e.target.closest('.slot'); if (!b) return;
     all('.slot').forEach(x => x.setAttribute('aria-pressed', x === b));

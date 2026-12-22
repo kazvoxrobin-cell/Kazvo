@@ -14,7 +14,7 @@ const score = r => Math.round(100 * (r.delivered + 1) / (r.delivered + r.refunde
 const rank = (a, b) => (score(b) - score(a)) || (big(b.volume) > big(a.volume) ? 1 : big(b.volume) < big(a.volume) ? -1 : 0);
 const bst = r => { const x = boost(r.stake ?? r.sellerStake); return x > 1 ? ` <span class="bst">x${x}</span>` : ''; };
 const rating = r => r.good + r.bad ? Math.round(100 * r.good / (r.good + r.bad)) + '%' : '–';
-const stk = r => r.staked ? ' <em class="stk">Staked</em>' : '';
+const stk = r => (r.staked ? ' <em class="stk">Staked</em>' : '') + (r.sellerTier ? ` <em class="stk tier">${esc(r.sellerTier)}</em>` : '') + (r.featured ? ' <em class="stk ft">Featured</em>' : '');
 let data = null, view = 'sellers', stakers = null, stakersBusy = false, holders = null, holdersBusy = false;
 // Holder board from /api/holderboard, loaded the first time its tab opens.
 async function loadHolders() {
@@ -34,7 +34,7 @@ async function loadStakers() {
 function sellers(list) {
   const by = new Map();
   for (const s of list) {
-    const r = by.get(s.seller) || { seller: s.seller, names: [], delivered: 0, refunded: 0, good: 0, bad: 0, volume: 0n, stake: s.sellerStake, staked: s.staked ? 1 : 0 };
+    const r = by.get(s.seller) || { seller: s.seller, names: [], delivered: 0, refunded: 0, good: 0, bad: 0, volume: 0n, stake: s.sellerStake, staked: s.staked ? 1 : 0, sellerTier: s.sellerTier };
     r.names.push(s.name); r.delivered += s.delivered; r.refunded += s.refunded; r.good += s.good; r.bad += s.bad; r.volume += big(s.volume);
     by.set(s.seller, r);
   }

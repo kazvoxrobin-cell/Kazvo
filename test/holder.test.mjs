@@ -69,3 +69,23 @@ test('holder proofs for token gating', async () => {
   const browser = 'kzp_' + Buffer.from(JSON.stringify({ a: w.address, f: 'Kazvo holders TG', i: t, s: sig })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   assert.equal(decodeProof(browser).signature, sig);
 });
+
+test('boost: active boosts expire, featured rules exported', async () => {
+  delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN;
+  const { hset } = await import('../lib/quota.js');
+  const { activeBoosts, BOOST_UNIT, BOOST_DAYS, FEATURED_MIN, DEAD } = await import('../lib/boost.js');
+  const now = 1_800_000_000;
+  await hset('boosts', '4', JSON.stringify({ until: now + 100, burned: 1_000_000 }));
+  await hset('boosts', '5', JSON.stringify({ until: now - 1, burned: 2_000_000 }));
+  const a = await activeBoosts(now);
+  assert.deepEqual(Object.keys(a), ['4']);
+  assert.equal(BOOST_UNIT, 1_000_000); assert.equal(BOOST_DAYS, 7); assert.equal(FEATURED_MIN, 10_000_000);
+  assert.match(DEAD, /dEaD$/);
+});
+
+test('free: agent-report is listed and checks its input', async () => {
+  const { FREE, catalogue } = await import('../lib/free.js');
+  assert.ok(FREE['agent-report']);
+  assert.ok(catalogue().some(s => s.id === 'agent-report'));
+  await assert.rejects(() => FREE['agent-report'].run({ account: 'x' }), /account/);
+});

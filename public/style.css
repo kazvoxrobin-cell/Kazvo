@@ -34,3 +34,6 @@ progress{appearance:none;-webkit-appearance:none;width:100%;height:8px;border:0;
 .cbar{margin-bottom:12px}.cbar .chips{margin-bottom:10px}.crow{display:flex;gap:10px;flex-wrap:wrap}.crow .find{flex:1 1 200px;margin:0}
 .crow select{flex:0 1 220px;min-height:44px;border-radius:12px;background:#0b0b0b;color:#fff;border:1px solid rgba(255,255,255,.15);padding:0 12px;font:inherit;max-width:100%}
 .crow button{flex:0 0 auto}.csum{margin:0 0 10px}
+/* Featured listings and seller holder tier */
+.panel.svc.ft{border-color:rgba(255,209,102,.45)}.ftag,.ttag{display:inline-block;margin-left:8px;font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:99px;vertical-align:1px}
+.ftag{background:#ffd166;color:#000}.ttag{border:1px solid rgba(255,255,255,.3);color:#e6e6e6}

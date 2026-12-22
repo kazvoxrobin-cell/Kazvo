@@ -6,6 +6,7 @@
   const CA = '0x3905174c070469491602736639b6db58efbed62e';
   const I = {
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    flame: '<path d="M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"/>',
     shield: '<path d="M12 3l7 3v6c0 4.2-3 7.6-7 9-4-1.4-7-4.8-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
     code: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
     plug: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 01-10 0V8zM12 16v5"/>',
@@ -32,6 +33,7 @@
       ['/#token', 'coin', 'Token', 'Official contract and where to trade'],
       ['/stake', 'lock', 'Stake', 'Lock KAZVO for the Staked seller badge'],
       ['/deposit', 'shield', 'Listing deposit', 'Back a listing with KAZVO, earn it back'],
+      ['/boost', 'flame', 'Burn to Boost', 'Burn KAZVO to feature a listing'],
       ['/me', 'user', 'My KAZVO', 'Your tier, stake, votes and holder proof'],
       ['/holders', 'key', 'Holder access', 'Free daily lookups by tier, API key'],
       ['/vote', 'vote', 'Vote', 'Holders choose what ships next'],

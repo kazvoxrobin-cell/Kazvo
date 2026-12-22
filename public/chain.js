@@ -98,7 +98,7 @@ export async function createChain(cfg, opts = {}) {
       // Stake, deposit and rank come from the site's catalogue; the sell tab shows them for your own listings.
       const extra = await fetch('/api/services').then(r => r.json()).catch(() => null);
       const ex = new Map((extra?.services || []).map(x => [x.id, x]));
-      for (const s of services) { const x = ex.get(s.id); if (x) Object.assign(s, { staked: x.staked, sellerStake: x.sellerStake, deposit: x.deposit, rankScore: x.rankScore, stakeBoost: x.stakeBoost }); }
+      for (const s of services) { const x = ex.get(s.id); if (x) Object.assign(s, { staked: x.staked, sellerStake: x.sellerStake, deposit: x.deposit, rankScore: x.rankScore, stakeBoost: x.stakeBoost, featured: x.featured, sellerTier: x.sellerTier }); }
       const mineSvc = new Set(services.filter(s => s.seller === 'you').map(s => s.id));
       // The newest 300 calls: enough for every agent's history and the Calls tab.
       const cids = last(n(cc), 300), mineSet = new Set(mine);
@@ -170,7 +170,7 @@ export async function createLive(cfg) {
   // the browser talks to the chain directly only if that API is down.
   const viaApi = async () => {
     const [r, a] = await Promise.all([fetch('/api/services').then(x => { if (!x.ok) throw new Error('services ' + x.status); return x.json(); }), fetch('/api/activity').then(x => x.ok ? x.json() : null).catch(() => null)]);
-    const services = r.services.map(s => ({ id: s.id, name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active, seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: 0 })).sort((x, y) => x.id - y.id);
+    const services = r.services.map(s => ({ id: s.id, name: s.name, about: s.endpoint, endpoint: s.endpoint, price: n(s.price), active: s.active, seller: s.seller, deliverWithin: n(s.deliverWithin), delivered: n(s.delivered), refunded: n(s.refunded), good: n(s.good), bad: n(s.bad), volume: 0, featured: s.featured, sellerTier: s.sellerTier, rankScore: s.rankScore })).sort((x, y) => x.id - y.id);
     const calls = (a?.latest || []).map(c => ({ id: c.id, serviceId: c.serviceId, price: n(c.price), openedAt: c.openedAt, deliverBy: c.deliverBy, status: c.status, rated: c.rated, mine: false, selling: false, public: true, tx: c.tx }));
     return { services, calls };
   };
