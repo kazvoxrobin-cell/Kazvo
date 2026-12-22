@@ -115,7 +115,7 @@ $('#run-token').addEventListener('click', () => {
 });
 // "More free data": one picker, one input whose meaning follows the service.
 const FIELD = { 'token-burns': ['token', 'Token address 0x…', '0x3905174c070469491602736639b6db58efbed62e'], 'token-lookup': ['token', 'Token address 0x…', '0x3905174c070469491602736639b6db58efbed62e'],
-  'wallet-check': ['address', 'Wallet or contract 0x…', ''], 'stock-price': ['symbol', 'Stock symbol, e.g. NVDA', 'NVDA'], 'stock-basket': ['symbols', 'Symbols, e.g. NVDA,AAPL,TSLA', 'NVDA,AAPL,TSLA'], 'agent-report': ['account', 'Agent account number, e.g. 1', '1'] };
+  'wallet-check': ['address', 'Wallet or contract 0x…', ''], 'stock-price': ['symbol', 'Stock symbol, e.g. NVDA', 'NVDA'], 'stock-basket': ['symbols', 'Symbols, e.g. NVDA,AAPL,TSLA', 'NVDA,AAPL,TSLA'], 'agent-report': ['account', 'Agent account number, e.g. 1', '1'], 'token-safety': ['token', 'Token address', '0x3905174c070469491602736639b6db58efbed62e'], 'contract-check': ['address', 'Contract address', '0x37E5C58A8bB69185aDaD7e9455a32f5D6d292d23'], 'token-holders': ['token', 'Token address', '0x3905174c070469491602736639b6db58efbed62e'], 'tx-explain': ['tx', 'Transaction hash 0x…', ''], 'wallet-activity': ['address', 'Wallet address 0x…', ''] };
 function more() {
   const id = $('#msvc').value, f = FIELD[id], s = svcs[id];
   $('#minput').hidden = !f; if (f) { $('#minput').placeholder = f[1]; $('#minput').value = f[2]; }

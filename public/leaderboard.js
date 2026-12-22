@@ -51,7 +51,7 @@ function draw() {
   } else if (view === 'holders') {
     $('#head').innerHTML = '<tr><th>#</th><th>Holder</th><th>In wallet</th><th>Staked</th><th>Counted</th><th>Tier</th></tr>';
     if (!holders) { $('#rows').innerHTML = '<tr><td colspan="6" style="text-align:left">Reading KAZVO holders…</td></tr>'; loadHolders(); return; }
-    $('#rows').innerHTML = holders.board.map(r => `<tr><td class="rk">${r.rank}</td><td>${addr(r.wallet)}${r.team ? ' <em class="stk">TEAM</em>' : ''}</td><td>${num(r.held, 0)}</td><td>${r.staked ? num(r.staked, 0) : '–'}</td><td>${num(r.counted, 0)}</td><td>${r.tier ? '<em class="stk">' + esc(r.tier.toUpperCase()) + '</em>' : '–'}</td></tr>`).join('') || '<tr><td colspan="6">No holders yet.</td></tr>';
+    $('#rows').innerHTML = holders.board.map(r => `<tr><td class="rk">${r.rank}</td><td>${addr(r.wallet)}${r.team ? ' <em class="stk">TEAM</em>' : ''}${r.holdBadge ? ` <em class="stk tier" title="${r.daysHeld} days without selling">${esc(r.holdBadge)}</em>` : ''}</td><td>${num(r.held, 0)}</td><td>${r.staked ? num(r.staked, 0) : '–'}</td><td>${num(r.counted, 0)}</td><td>${r.tier ? '<em class="stk">' + esc(r.tier.toUpperCase()) + '</em>' : '–'}</td></tr>`).join('') || '<tr><td colspan="6">No holders yet.</td></tr>';
     $('#rows').insertAdjacentHTML('beforeend', `<tr><td colspan="6" style="text-align:left;color:var(--soft)">${holders.wallets} wallets. Counted = wallet + ${holders.stakeBonus} x staked. Pools and other contracts (${holders.contractsLeftOut}) and the burn address are left out.</td></tr>`);
   } else if (view === 'stakers') {
     $('#head').innerHTML = '<tr><th>#</th><th>Staker</th><th>KAZVO staked</th><th>Share</th><th>Unstaking</th><th>Seller boost</th><th>Counts for tier</th><th>Since</th></tr>';

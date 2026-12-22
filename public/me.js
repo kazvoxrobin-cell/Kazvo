@@ -29,11 +29,14 @@ async function load() {
   if (r.signatureError) { sessionStorage.removeItem(sigKey(me)); sig = null; buttons(); }
   say('');
   $('#tier').textContent = r.tier || 'No tier yet';
-  $('#badge').innerHTML = r.tier ? `<span class="badge">${esc(r.tier.toUpperCase())}</span>` : '';
+  $('#badge').innerHTML = (r.tier ? `<span class="badge">${esc(r.tier.toUpperCase())}</span>` : '') + (r.holdBadge ? ` <span class="badge">${esc(r.holdBadge.toUpperCase())}</span>` : '');
   $('#tierhint').textContent = r.nextTier ? `${num(r.nextTier.needMore)} more counted KAZVO to ${r.nextTier.name} (${r.nextTier.daily} calls a day)` : 'Top tier.';
   $('#tierbar').style.width = (r.nextTier ? Math.min(100, 100 * r.counted / r.nextTier.min) : 100) + '%';
   $('#held').textContent = num(r.held) + ' KAZVO'; $('#staked').textContent = num(r.staked) + ' KAZVO'; $('#counted').textContent = num(r.counted) + ' KAZVO';
-  $('#left').textContent = r.tier ? `${r.leftToday} / ${r.dailyFree}` : '0';
+  $('#left').textContent = r.dailyFree ? `${r.leftToday} / ${r.dailyFree}` : '0';
+  const bx = r.burnExtra || { perDay: 0, grants: [] };
+  $('#extra').innerHTML = bx.perDay ? `+${bx.perDay} a day, until ${when(Math.min(...bx.grants.map(g => g.until)))}` : '<a href="/boost#quota" style="color:inherit">none, burn for more</a>';
+  $('#held-days').textContent = r.daysHeld == null ? '–' : `${r.daysHeld} day${r.daysHeld === 1 ? '' : 's'}${r.holdBadge ? ' · ' + r.holdBadge : ''}`;
   $('#used').textContent = r.usedToday; $('#daily').textContent = r.dailyFree ? r.dailyFree + ' a day' : 'needs 1,000,000 counted KAZVO';
   const s = r.stake || { staked: r.staked, leaving: 0, unlockAt: null };
   $('#s-staked').textContent = num(s.staked) + ' KAZVO'; $('#s-leaving').textContent = s.leaving ? num(s.leaving) + ' KAZVO' : 'none';

@@ -1,3 +1,4 @@
+import { holdSince, daysHeld, badgeFor } from '../lib/holddays.js';
 import { Contract, formatUnits, getAddress } from 'ethers';
 import { provider } from '../lib/market.js';
 import { TOKEN, STAKE, STAKE_BONUS, tierFor } from '../lib/holders.js';
@@ -45,10 +46,11 @@ export default async (req, res) => {
       const row = by.get(k) || { wallet: getAddress(k), held: 0, staked: 0 };
       row.staked = s; by.set(k, row);
     }));
+    const since = await holdSince().catch(() => null);
     const team = NO_VOTE.map(x => x.toLowerCase());
     const board = [...by.values()].map(r => ({ ...r, counted: r.held + STAKE_BONUS * r.staked }))
       .filter(r => r.counted > 0).sort((a, b) => b.counted - a.counted)
-      .map((r, i) => ({ rank: i + 1, ...r, tier: tierFor(r.counted)?.name || null, team: team.includes(r.wallet.toLowerCase()) }));
+      .map((r, i) => { const d = since ? daysHeld(since, r.wallet) : null; return { rank: i + 1, ...r, tier: tierFor(r.counted)?.name || null, team: team.includes(r.wallet.toLowerCase()), daysHeld: d, holdBadge: badgeFor(d) }; });
     const tiers = board.reduce((o, r) => { if (r.tier) o[r.tier] = (o[r.tier] || 0) + 1; return o; }, {});
     res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=600');
     res.json({ token: TOKEN, stakeBonus: STAKE_BONUS, wallets: board.length, inTiers: tiers, contractsLeftOut: excluded, burned, board: board.slice(0, 200) });

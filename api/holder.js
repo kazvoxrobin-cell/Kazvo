@@ -3,6 +3,7 @@ import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { FREE, catalogue, early } from '../lib/free.js';
 import { used, take, giveBack, quotaStore, kvGet, kvSet, lpush } from '../lib/quota.js';
 import { TOKEN, TIERS, tierFor, holdings, STAKE_BONUS } from '../lib/holders.js';
+import { extraFor } from '../lib/boost.js';
 // $KAZVO holder access: holders get free daily lookups from the Pons services, run directly by the
 // demo seller (no escrow, no credits needed). The daily amount grows with the tier the wallet reaches,
 // counting KAZVO in the wallet plus KAZVO staked in KazvoStake (staked counts double).
@@ -31,17 +32,17 @@ const bearer = req => { const h = String(req.headers?.authorization || ''); retu
 
 async function standing(address) {
   const h = await holdings(address), tier = tierFor(h.total), key = address.toLowerCase() + ':' + today();
-  const u = await used(key).catch(() => 0), daily = tier ? tier.daily : 0;
+  const [u, ex] = await Promise.all([used(key).catch(() => 0), extraFor(address).catch(() => ({ extra: 0 }))]), daily = (tier ? tier.daily : 0) + ex.extra;
   const next = TIERS.find(t => t.min > h.total) || null;
   return { wallet: address, token: TOKEN, symbol: 'KAZVO', balance: h.held, staked: h.staked, stakeBonus: STAKE_BONUS, counted: h.total,
-    holder: !!tier, tier: tier?.name || null, required: TIERS[0].min, dailyFree: daily, usedToday: u, leftToday: Math.max(0, daily - u),
+    holder: !!tier, tier: tier?.name || null, required: TIERS[0].min, dailyFree: daily, burnExtra: ex.extra, usedToday: u, leftToday: Math.max(0, daily - u),
     nextTier: next && { name: next.name, min: next.min, daily: next.daily, needMore: Math.ceil(next.min - h.total) }, quotaStore, key };
 }
 
 async function run(res, s, service, input, via) {
   const fn = FREE[String(service || '').replace(/^\/?api\/demo\//, '')]?.run;
   if (!fn) return res.status(400).json({ error: 'free services: ' + Object.keys(FREE).join(', ') });
-  if (!s.holder) return res.status(403).json({ error: `hold at least ${TIERS[0].min.toLocaleString('en-US')} KAZVO (wallet + staked) for free lookups`, counted: s.counted });
+  if (!s.holder && !s.burnExtra) return res.status(403).json({ error: `hold at least ${TIERS[0].min.toLocaleString('en-US')} KAZVO (wallet + staked), or burn for free calls at kazvo.xyz/boost, for free lookups`, counted: s.counted });
   const q = await take(s.key, s.dailyFree);
   if (!q.ok) return res.status(429).json({ error: 'no free lookups left today (UTC)', tier: s.tier, dailyFree: s.dailyFree });
   let result;
