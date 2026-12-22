@@ -72,7 +72,8 @@ const guide = () => {
 };
 // Starter code for the selected agent: Node (buyer.mjs), Python (web3.py) or an MCP client config.
 // Only public values go in it; the agent key stays in the AGENT_KEY environment variable.
-let stLang = 'node', stSvc = '';
+let stLang = 'node', stSvc = '', stEvery = '60';
+const EVERY = { '15': ['15 minutes', '*/15 * * * *'], '60': ['hour', '7 * * * *'], '360': ['6 hours', '7 */6 * * *'], '1440': ['day', '7 9 * * *'] };
 const starter = a => {
   const svcs = S.services.filter(s => s.active); if (!svcs.length) return '';
   let s = svcs.find(x => String(x.id) === stSvc) || svcs[0]; const inp = info(s).input;
@@ -143,11 +144,38 @@ print(call_id, r.status_code, r.text)
   }
 }
 // Save https://www.kazvo.xyz/sdk/kazvo-mcp.mjs and run: npm install ethers
-// The server finds agent #${a.id} from its key and can buy any listed API up to $${(a.perCall / 1e6).toFixed(4)} a call.`
+// The server finds agent #${a.id} from its key and can buy any listed API up to $${(a.perCall / 1e6).toFixed(4)} a call.`,
+    schedule: `# Runs agent "${a.name}" on a schedule with GitHub Actions: it buys ${s.name} every ${EVERY[stEvery][0]}.
+# 1. In your GitHub repo: Settings > Secrets and variables > Actions > New secret: AGENT_KEY = the key you saved.
+# 2. Save this file as .github/workflows/kazvo-agent.yml and commit buy.mjs (the Node tab) next to it, in the repo root.
+# The key stays in GitHub's encrypted secrets. Kazvo never holds it; the on-chain caps still limit every call.
+name: kazvo-agent-${a.id}
+on:
+  schedule:
+    - cron: '${EVERY[stEvery][1]}'
+  workflow_dispatch:
+jobs:
+  buy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install ethers@6 && curl -fsSL https://www.kazvo.xyz/sdk/buyer.mjs -o buyer.mjs
+      - run: node buy.mjs
+        env:
+          AGENT_KEY: \${{ secrets.AGENT_KEY }}
+
+# Own server instead? One crontab line (crontab -e), with AGENT_KEY in the environment:
+# ${EVERY[stEvery][1]} cd /path/to/agent && node buy.mjs >> kazvo.log 2>&1`
   }[stLang];
+  const runs = 1440 / Number(stEvery), perDay = runs * Math.min(s.price, a.perCall);
   return `<div class="panel starter"><h3>Use this agent</h3><p class="muted">Copy, set <span class="code">AGENT_KEY</span> to the key you saved, and run. The code holds no secret.</p>
-    <div class="chips" style="margin-top:14px">${[['node', 'Node'], ['python', 'Python'], ['mcp', 'MCP config']].map(([k, v]) => `<button class="chip${stLang === k ? ' on' : ''}" data-lang="${k}">${v}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:14px">${[['node', 'Node'], ['python', 'Python'], ['mcp', 'MCP config'], ['schedule', 'Schedule']].map(([k, v]) => `<button class="chip${stLang === k ? ' on' : ''}" data-lang="${k}">${v}</button>`).join('')}</div>
     ${stLang === 'mcp' ? '' : `<label style="margin-top:6px">API to buy<select id="stsvc">${svcs.map(x => `<option value="${x.id}"${x.id === s.id ? ' selected' : ''}>A${x.id} ${esc(x.name)} · ${f(x.price)}</option>`).join('')}</select></label>`}
+    ${stLang === 'schedule' ? `<label style="margin-top:6px">How often<select id="stevery">${Object.entries(EVERY).map(([k, v]) => `<option value="${k}"${k === stEvery ? ' selected' : ''}>every ${v[0]}</option>`).join('')}</select></label>
+      <p class="${perDay > a.dailyCap ? 'warn' : 'muted'}" style="margin-top:10px">${runs} call${runs > 1 ? 's' : ''} a day, up to ${f(perDay)} a day${perDay > a.dailyCap ? `, above this agent's ${f(a.dailyCap)} daily cap: calls past the cap are refused on-chain. Run less often or raise the cap.` : `, inside the ${f(a.dailyCap)} daily cap.`} Keep the agent funded; the Agent tab warns when credits run low.</p>` : ''}
     ${s.price > a.perCall && stLang !== 'mcp' ? `<p class="warn">This API costs ${f(s.price)}, above this agent's ${f(a.perCall)} per-call cap. Raise the cap in Limits first.</p>` : ''}
     <pre class="snip" id="stcode">${esc(code)}</pre><div class="row2"><button data-do="copycode">Copy code</button></div></div>`;
 };
@@ -213,7 +241,7 @@ function render() {
   $('#view').innerHTML = views[tab]();
   keep.forEach(([k, v]) => { const e = document.getElementById(k); if (e) e.value = v; });
 }
-document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'stsvc') { stSvc = e.target.value; return render(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
+document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'stsvc') { stSvc = e.target.value; return render(); } if (e.target.id === 'stevery') { stEvery = e.target.value; return render(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
   try { await fn(); toast(done); } catch (e) {
