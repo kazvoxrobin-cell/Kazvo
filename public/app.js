@@ -77,7 +77,7 @@ let stLang = 'node', stSvc = '', stEvery = '60';
 const TEMPLATES = [
   { k: 'token', name: 'Token watcher', apis: ['Token safety', 'Token holders', 'Contract check'], blurb: 'Checks a token before you touch it.' },
   { k: 'stocks', name: 'Stock tracker', apis: ['Stock price', 'Stock list', 'Stock basket'], blurb: 'Follows stock token prices on Robinhood Chain.' },
-  { k: 'wallet', name: 'Wallet monitor', apis: ['Wallet activity', 'Tx explain', 'Wallet check'], blurb: 'Watches a wallet and explains what it did.' },
+  { k: 'wallet', name: 'Wallet monitor', apis: ['Wallet activity', 'Approval check', 'Tx explain'], blurb: 'Watches a wallet and explains what it did.' },
   { k: 'launch', name: 'Launch scout', apis: ['Pons new launches', 'Pons token', 'Token safety'], blurb: 'Spots new Pons launches and checks them.' }];
 let tpl = null, lastBuy = null, hook = null, hookSecret = null, hookBusy = false;
 const tplIds = t => t.apis.map(n => S.services.find(s => s.name === n && s.active)?.id).filter(Boolean);

@@ -17,7 +17,8 @@ const SERVICES = [
   { name: 'Token holders', path: '/api/demo/token-holders', price: 4000 },
   { name: 'Contract check', path: '/api/demo/contract-check', price: 3000 },
   { name: 'Wallet activity', path: '/api/demo/wallet-activity', price: 3000 },
-  { name: 'Token safety', path: '/api/demo/token-safety', price: 7000 }
+  { name: 'Token safety', path: '/api/demo/token-safety', price: 7000 },
+  { name: 'Approval check', path: '/api/demo/approval-check', price: 4000 }
 ];
 const ABI = ['function serviceCount() view returns (uint256)',
   'function getService(uint256) view returns (tuple(address seller,uint128 price,uint32 deliverWithin,bool active,uint64 delivered,uint64 refunded,uint64 good,uint64 bad,uint128 volume,string name,string endpoint))',
