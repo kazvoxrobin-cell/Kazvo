@@ -62,7 +62,12 @@ export async function createChain(cfg, opts = {}) {
     if ((await rpc.getBalance(me).catch(() => 1n)) === 0n) throw new Error('NO_GAS');
     let gas = null;
     try { gas = await rpc.estimateGas({ from: me, to, data }); }
-    catch (e) { const r = reasonOf(c, e); if (r) throw new Error(r); if (e?.code === 'CALL_EXCEPTION') throw new Error('WOULD_REVERT'); }
+    catch (e) {
+      console.warn('estimateGas', e);
+      const r = reasonOf(c, e); if (r) throw new Error(r);
+      // Only a network hiccup is worth sending anyway; anything else means the chain would refuse it.
+      if (!['NETWORK_ERROR', 'TIMEOUT', 'SERVER_ERROR'].includes(e?.code) && !/timeout|fetch|network/i.test(String(e?.message))) throw new Error('WOULD_REVERT');
+    }
     // Hand the wallet a complete transaction and only ask it to sign and send. Everything else (gas, nonce
     // checks, waiting for the receipt) goes through the site's relay, because some phone wallets cannot read
     // the chain themselves ("Load failed").

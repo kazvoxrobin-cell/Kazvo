@@ -277,7 +277,7 @@ const views = {
     const h = S.history || [], name = id => S.services.find(s => s.id === id)?.name || 'Service ' + id;
     const paid = h.filter(c => c.status === 'Delivered'), back = h.filter(c => c.status === 'Refunded'), open = h.filter(c => c.status === 'Open');
     const by = Object.values(paid.reduce((o, c) => { const k = c.serviceId; o[k] = o[k] || { id: k, n: 0, sum: 0 }; o[k].n++; o[k].sum += c.price; return o; }, {})).sort((x, y) => y.sum - x.sum);
-    const cheapest = S.services.filter(x => x.active && !info(x).input && x.price <= a.perCall).sort((x, y) => x.price - y.price)[0];
+    const cheapest = S.services.filter(x => x.active && !info(x).input && x.price <= a.perCall && (!a.allowlistOnly || a.allowed.includes(x.id))).sort((x, y) => x.price - y.price)[0];
     const low = a.balance < (cheapest?.price || a.perCall) * 3;
     const left = Math.max(0, a.dailyCap - a.spent);
     return `${guide()}${chips}${made}<div class="panels"><div class="panel"><h3>${esc(a.name)}${a.paused ? ' (paused)' : ''}</h3><p class="big">${f(a.balance)}</p>${low ? `<p class="warn">Running low: about ${cheapest ? Math.floor(a.balance / cheapest.price) : 0} cheap calls left. Add credits below.</p>` : ''}<p class="muted">Spent today: ${f(a.spent)} of ${f(a.dailyCap)}, ${f(left)} left</p><progress aria-label="Spent today" max="${a.dailyCap || 1}" value="${a.spent}"></progress>
@@ -385,7 +385,7 @@ document.onclick = e => {
     return run(async () => { if (!a.paused) await api.setRules({ paused: true }); const now = (await api.state()).account; if (now?.balance > 0) await api.withdraw(now.balance); }, 'Agent stopped: paused and emptied. Resume it any time.');
   }
   if (b.dataset.do === 'donekey') { if (confirm('The key will not be shown again. Did you save it?')) { madeKey = null; render(); } return; }
-  if (b.dataset.do === 'testcall') { const s = S.services.find(s => s.id === id); return run(async () => { lastBuy = id; const r = await api.openCall(id, s.price, s.endpoint, '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } }, S.mode === 'chain' ? 'Test call paid and answered. See the Calls tab.' : 'Test call opened. See the Calls tab.'); }
+  if (b.dataset.do === 'testcall') { const s = S.services.find(s => s.id === id); return run(async () => { lastBuy = id; precheck(s); const r = await api.openCall(id, s.price, s.endpoint, '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } }, S.mode === 'chain' ? 'Test call paid and answered. See the Calls tab.' : 'Test call opened. See the Calls tab.'); }
   if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); render(); return refreshSoon(); }
   if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); remember(true); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
   const acts = { setup: [async () => { if (!S.account) await api.openAccount('scout', '0x0000000000000000000000000000000000000001', usd(0.02), usd(1)); await api.mint(usd(10)); await api.fund(usd(5)); }, 'Demo agent ready. Buy any call up to $0.02.'],
