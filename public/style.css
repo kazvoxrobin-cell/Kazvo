@@ -16,7 +16,7 @@ progress{appearance:none;-webkit-appearance:none;width:100%;height:8px;border:0;
 .only{display:none;margin-bottom:20px}@media(max-width:560px){.bal{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:32px}.bal div{padding:16px 18px}.bal div:first-child{grid-column:1/-1}.bal div:first-child b{font-size:2rem}.start{grid-template-columns:1fr}.panel{padding:22px}.call{grid-template-columns:1fr auto;gap:6px 14px;padding:18px 20px}.call .code{display:none}.call .row:not(:empty){grid-column:1/-1;padding-top:10px}.svc{min-height:212px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Agent tab: switcher, key maker, spending */
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.chip{display:inline-flex;align-items:baseline;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:#fff;font:500 .95rem var(--sans,inherit);cursor:pointer}.chip small{font:.8rem var(--mono);opacity:.65}.chip.on{background:#fff;color:#000;border-color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.chip{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:#fff;font:500 .95rem var(--sans,inherit);cursor:pointer}.chip small{font:.8rem var(--mono);opacity:.65}.chip.on{background:#fff;color:#000;border-color:#fff}
 .keyrow{display:flex;gap:8px}.keyrow input{flex:1;min-width:0}.keyrow button{flex:none;white-space:nowrap}
 .keybox{margin-bottom:14px;border-color:#fff}.key{background:#000;border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px;font:12.5px/1.6 var(--mono);white-space:pre-wrap;word-break:break-all;color:#e8e8e8}
 .row2{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.row2 button{flex:1;min-width:140px}
@@ -32,8 +32,8 @@ progress{appearance:none;-webkit-appearance:none;width:100%;height:8px;border:0;
 .guide li p{margin-top:4px}.guide li .row2{margin-top:10px}.guide li div{min-width:0;flex:1}
 .linkish{background:none!important;border:0!important;color:#8a8a8a!important;padding:8px 0 0!important;min-height:0!important;font-size:13px;text-decoration:underline;cursor:pointer;width:auto!important}
 /* Calls filters */
-.cbar{margin-bottom:12px}.cbar .chips{margin-bottom:10px}.crow{display:flex;gap:10px;flex-wrap:wrap}.crow .find{flex:1 1 200px;margin:0}
-.crow select{flex:0 1 220px;min-height:44px;border-radius:12px;background:#0b0b0b;color:#fff;border:1px solid rgba(255,255,255,.15);padding:0 12px;font:inherit;max-width:100%}
+.cbar{margin-bottom:12px}.cbar .chips{margin-bottom:10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,#000 88%,transparent);mask:linear-gradient(90deg,#000 88%,transparent);padding-right:24px}.cbar .chips::-webkit-scrollbar{display:none}.cbar .chip{flex:none}.crow{display:flex;gap:10px;flex-wrap:wrap}.crow .find{flex:1 1 100%;margin:0}
+.crow select{flex:1 1 160px;min-height:46px;border-radius:999px;background:#0b0b0b;color:#fff;border:1px solid rgba(255,255,255,.15);padding:0 12px;font:inherit;max-width:100%}
 .crow button{flex:0 0 auto}.csum{margin:0 0 10px}
 /* Featured listings and seller holder tier */
 .panel.svc.ft{border-color:rgba(255,209,102,.45)}.ftag,.ttag{display:inline-block;margin-left:8px;font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:99px;vertical-align:1px}
