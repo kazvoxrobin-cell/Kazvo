@@ -5,7 +5,8 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Wed, 23 Dec 2026 03:44:00 +0000</lastBuildDate>
+<lastBuildDate>Wed, 23 Dec 2026 04:13:00 +0000</lastBuildDate>
+<item><title>New API: Approval check</title><link>https://www.kazvo.xyz/s/15</link><guid isPermaLink="false">kazvo-2026-12-23T04:13:00Z</guid><pubDate>Wed, 23 Dec 2026 04:13:00 +0000</pubDate><description>Approval check: open token approvals of any wallet, unlimited ones flagged, spenders named. $0.004 a call.</description></item>
 <item><title>Agent webhooks</title><link>https://www.kazvo.xyz/docs#webhooks</link><guid isPermaLink="false">kazvo-2026-12-23T03:44:00Z</guid><pubDate>Wed, 23 Dec 2026 03:44:00 +0000</pubDate><description>Agent webhooks: answers pushed to your server, signed with your own secret.</description></item>
 <item><title>Replace an agent key</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-23T03:43:00Z</guid><pubDate>Wed, 23 Dec 2026 03:43:00 +0000</pubDate><description>Replace a leaked agent key in one step. Credits, limits and history stay.</description></item>
 <item><title>Agent templates</title><link>https://www.kazvo.xyz/app#agent</link><guid isPermaLink="false">kazvo-2026-12-23T03:42:00Z</guid><pubDate>Wed, 23 Dec 2026 03:42:00 +0000</pubDate><description>Agent templates: Token watcher, Stock tracker, Wallet monitor, Launch scout.</description></item>
