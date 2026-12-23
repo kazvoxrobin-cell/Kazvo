@@ -5,7 +5,8 @@
 <atom:link href="https://www.kazvo.xyz/changelog.xml" rel="self" type="application/rss+xml"/>
 <description>Everything shipped on Kazvo, the API market for AI agents on Robinhood Chain.</description>
 <language>en</language>
-<lastBuildDate>Wed, 23 Dec 2026 04:40:00 +0000</lastBuildDate>
+<lastBuildDate>Wed, 23 Dec 2026 04:55:00 +0000</lastBuildDate>
+<item><title>Cards you can play with</title><link>https://www.kazvo.xyz/#play</link><guid isPermaLink="false">kazvo-2026-12-23T04:55:00Z</guid><pubDate>Wed, 23 Dec 2026 04:55:00 +0000</pubDate><description>Try it on the homepage: pick an API on a dial, run an agent, follow the money. Cards now tilt in 3D.</description></item>
 <item><title>A new look for the site</title><link>https://www.kazvo.xyz/</link><guid isPermaLink="false">kazvo-2026-12-23T04:40:00Z</guid><pubDate>Wed, 23 Dec 2026 04:40:00 +0000</pubDate><description>Deep-space backdrop on every page, a live API ticker and a three-step Start here on the homepage.</description></item>
 <item><title>New API: Approval check</title><link>https://www.kazvo.xyz/s/15</link><guid isPermaLink="false">kazvo-2026-12-23T04:13:00Z</guid><pubDate>Wed, 23 Dec 2026 04:13:00 +0000</pubDate><description>Approval check: open token approvals of any wallet, unlimited ones flagged, spenders named. $0.004 a call.</description></item>
 <item><title>Agent webhooks</title><link>https://www.kazvo.xyz/docs#webhooks</link><guid isPermaLink="false">kazvo-2026-12-23T03:44:00Z</guid><pubDate>Wed, 23 Dec 2026 03:44:00 +0000</pubDate><description>Agent webhooks: answers pushed to your server, signed with your own secret.</description></item>

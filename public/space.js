@@ -80,6 +80,26 @@ main li code,main p code,main .note code{overflow-wrap:anywhere}`;
       el.classList.add('sv'); io.observe(el);
     });
   }
+  // Cards lean in 3D toward the finger or mouse, with a soft light following it.
+  if (!reduce) {
+    const TILT = '.playc,.steps3 li,.whoc,.slot,.tokc,.fcard,main .card,main .panel';
+    let cur = null;
+    const leave = el => { el.style.transition = 'transform .7s cubic-bezier(.2,.8,.2,1)'; el.style.transform = ''; };
+    addEventListener('pointermove', e => {
+      const el = e.target.closest && e.target.closest(TILT);
+      if (cur && cur !== el) { leave(cur); cur = null; }
+      if (!el) return; cur = el;
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      const mx = Math.max(2, Math.min(11, 2600 / Math.max(r.width, r.height)));
+      el.style.transition = 'transform .12s ease-out';
+      el.style.transform = `perspective(900px) rotateX(${((.5 - y) * mx).toFixed(2)}deg) rotateY(${((x - .5) * mx).toFixed(2)}deg)`;
+      el.style.setProperty('--gx', (x * 100).toFixed(1) + '%'); el.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
+    }, { passive: true });
+    const end = () => { if (cur) { leave(cur); cur = null; } };
+    addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') end(); }, { passive: true });
+    addEventListener('pointercancel', end, { passive: true });
+    document.addEventListener('pointerleave', end);
+  }
   // Docs: mark the section you are reading in the table of contents.
   const toc = document.querySelectorAll('nav.toc a[href^="#"]');
   if (toc.length && 'IntersectionObserver' in window) {
