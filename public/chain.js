@@ -127,6 +127,7 @@ export async function createChain(cfg, opts = {}) {
       return accountId;
     },
     selectAccount(id) { if (mine.includes(+id)) pick(+id); },
+    signText(msg) { return signer.signMessage(msg); },
     newKey() { const w = E.Wallet.createRandom(); return { address: w.address, privateKey: w.privateKey }; },
     async setRules(r) { const a = await market.getAccount(accountId), v = k => k in r ? r[k] : a[k]; await go(market, 'setRules', accountId, v('agentKey'), v('perCall'), v('dailyCap'), v('paused'), v('allowlistOnly')); },
     async setAllowed(id, ok) { await go(market, 'setAllowed', accountId, id, ok); },

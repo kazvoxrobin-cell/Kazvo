@@ -16,7 +16,7 @@ const cfg = await loadConfig();
 // The live mainnet market by default (read-only until a wallet connects). The play-money sandbox only on request.
 const sandbox = !cfg.market || new URLSearchParams(location.search).has('sandbox');
 api = sandbox ? createDemo() : await createLive(cfg).catch(e => { console.warn('live view unavailable', e); return createDemo(); });
-const toast = (t, err) => { const e = $('#toast'); e.textContent = t; e.className = err ? 'err' : ''; clearTimeout(timer); timer = setTimeout(() => e.textContent = '', 5000); };
+const toast = (t, err, act) => { const e = $('#toast'); e.textContent = t; if (act) e.insertAdjacentHTML('beforeend', ` <button class="tact" data-do="${act.do}" data-id="${act.id}">${act.label}</button>`); e.className = err ? 'err' : ''; clearTimeout(timer); timer = setTimeout(() => e.textContent = '', act ? 15000 : 5000); };
 const input = (l, n, v = '', x = 'inputmode="decimal"') => `<label>${l}<input name="${n}" value="${esc(v)}" required ${x}></label>`;
 const form = (act, fields, label) => `<form data-act="${act}">${fields}<button>${label}</button></form>`;
 const field = (act, label, v, btn) => `<form class="inline" data-act="${act}">${input(label, 'a', v)}<button class="ghost">${btn}</button></form>`;
@@ -73,6 +73,36 @@ const guide = () => {
 // Starter code for the selected agent: Node (buyer.mjs), Python (web3.py) or an MCP client config.
 // Only public values go in it; the agent key stays in the AGENT_KEY environment variable.
 let stLang = 'node', stSvc = '', stEvery = '60';
+// Ready-made agents: a name, safe limits and three APIs that fit together.
+const TEMPLATES = [
+  { k: 'token', name: 'Token watcher', apis: ['Token safety', 'Token holders', 'Contract check'], blurb: 'Checks a token before you touch it.' },
+  { k: 'stocks', name: 'Stock tracker', apis: ['Stock price', 'Stock list', 'Stock basket'], blurb: 'Follows stock token prices on Robinhood Chain.' },
+  { k: 'wallet', name: 'Wallet monitor', apis: ['Wallet activity', 'Tx explain', 'Wallet check'], blurb: 'Watches a wallet and explains what it did.' },
+  { k: 'launch', name: 'Launch scout', apis: ['Pons new launches', 'Pons token', 'Token safety'], blurb: 'Spots new Pons launches and checks them.' }];
+let tpl = null, lastBuy = null, hook = null, hookSecret = null, hookBusy = false;
+const tplIds = t => t.apis.map(n => S.services.find(s => s.name === n && s.active)?.id).filter(Boolean);
+const tplLimits = t => { const p = Math.max(...tplIds(t).map(i => S.services.find(s => s.id === i).price), 0) / 1e6; return { per: String(Math.max(0.01, Math.ceil(p * 200) / 100)), day: '0.5' }; };
+const tplBox = () => `<div style="margin-bottom:14px"><p class="muted" style="margin:0 0 8px">Start from a template, or fill it in yourself.</p><div class="chips">${TEMPLATES.filter(t => tplIds(t).length).map(t => `<button type="button" class="chip${tpl?.k === t.k ? ' on' : ''}" data-tpl="${t.k}">${t.name}</button>`).join('')}</div>${tpl ? `<p class="muted" style="margin-top:8px">${esc(tpl.blurb)} Uses ${tplIds(tpl).map(svcName).map(esc).join(', ')}.</p>` : ''}</div>`;
+const hookPanel = a => {
+  if (S.mode !== 'chain') return '';
+  if (hook?.agent !== a.id && !hookBusy) { hookBusy = true; fetch('/api/hook?agent=' + a.id).then(r => r.json()).then(j => { hook = j; }).catch(() => { hook = { agent: a.id, on: false, err: true }; }).finally(() => { hookBusy = false; if (tab === 'agent' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) render(); }); }
+  const st = hook?.agent === a.id ? (hook.on ? `<p style="margin-top:12px">On, sending to <span class="code">${esc(hook.host)}</span></p>` : `<p class="muted" style="margin-top:12px">${hook.err ? 'Could not read the webhook setting.' : 'Off.'}</p>`) : '<p class="muted" style="margin-top:12px">Checking…</p>';
+  const sec = hookSecret && hookSecret.agent === a.id ? `<div class="keybox" style="margin-top:12px"><p class="muted">Signing secret, shown once. Use it to check the X-Kazvo-Signature header on each request.</p><pre class="key">${esc(hookSecret.secret)}</pre><p class="muted">Test ping: ${hookSecret.ping?.ok ? 'delivered' : 'did not arrive' + (hookSecret.ping?.status ? ' (HTTP ' + hookSecret.ping.status + ')' : hookSecret.ping?.error ? ' (' + esc(hookSecret.ping.error) + ')' : '')}</p><div class="row2"><button data-do="copysecret">Copy</button><button class="ghost" data-do="donesecret">I saved it</button></div></div>` : '';
+  return `<div class="panel"><h3>Webhook</h3><p class="muted">Get each answer pushed to your server as soon as a Kazvo-hosted API delivers it, signed with a secret only you see. Saving it is a free signature, no transaction. <a href="/docs#webhooks" style="color:inherit">How it works</a></p>${st}${sec}<form data-act="hook">${input('Webhook URL', 'hookurl', '', 'type="url" placeholder="https://your-server.com/kazvo"')}<button>${hook?.on ? 'Replace webhook' : 'Save webhook'}</button></form>${hook?.on && hook.agent === a.id ? '<div class="row2"><button class="ghost" data-do="hookoff">Turn off</button></div>' : ''}</div>`; };
+const HOOK_ERR = { https_only: 'Use an https:// address.', host_not_public: 'That address is not on the public internet.', host_does_not_resolve: 'That host name does not resolve.', not_the_owner: 'Only the wallet that owns this agent can set its webhook.', signature_expired: 'The signature took too long. Try again.', bad_url: 'That is not a valid URL.', plain_https_url_only: 'Use a plain https URL on port 443.', url_too_long: 'That URL is too long.' };
+async function saveHook(url) {
+  const a = S.account; if (!a || !api.signText) return toast('Connect your wallet first.', true);
+  if (busy) return; busy = true; toast('Sign in your wallet. It is free and sends no transaction.');
+  try {
+    const time = Math.floor(Date.now() / 1000);
+    const signature = await api.signText(`Kazvo webhook\nAgent: ${a.id}\nURL: ${url || 'off'}\nTime: ${time}`);
+    const r = await fetch('/api/hook', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: a.id, url, time, signature }) }), j = await r.json();
+    if (!r.ok) throw new Error(HOOK_ERR[j.error] || j.error || 'Could not save it.');
+    hook = { agent: a.id, on: j.on, host: j.host }; hookSecret = j.on ? { agent: a.id, secret: j.secret, ping: j.ping } : null;
+    toast(j.on ? (j.ping?.ok ? 'Webhook saved. The test ping arrived.' : 'Webhook saved, but the test ping did not arrive. Check your server.') : 'Webhook turned off.', j.on && !j.ping?.ok);
+  } catch (e) { toast(/reject|denied|cancel/i.test(String(e?.message)) ? 'You cancelled it in your wallet.' : String(e?.message || e).slice(0, 160), true); }
+  busy = false; render();
+}
 const EVERY = { '15': ['15 minutes', '*/15 * * * *'], '60': ['hour', '7 * * * *'], '360': ['6 hours', '7 */6 * * *'], '1440': ['day', '7 9 * * *'] };
 const starter = a => {
   const svcs = S.services.filter(s => s.active); if (!svcs.length) return '';
@@ -238,11 +268,11 @@ const views = {
     const a = S.account, list = S.accounts || (a ? [{ id: a.id, name: a.name, balance: a.balance, paused: a.paused }] : []);
     // Switcher: every agent this wallet owns, plus a new one.
     const chips = list.length ? `<div class="chips">${list.map(x => `<button class="chip${!creating && a && x.id === a.id ? ' on' : ''}" data-pick="${x.id}">${esc(x.name)}<small>${f(x.balance)}</small></button>`).join('')}<button class="chip${creating || !a ? ' on' : ''}" data-do="newagent">+ New agent</button></div>` : '';
-    const made = madeKey ? `<div class="panel keybox"><h3>Agent ready: save its key now</h3><p class="muted">This key was made in your browser and is shown only once. Kazvo never sees or stores it. Anyone with it can spend this agent's credits within its limits, never more and never your wallet.</p>
+    const made = madeKey ? `<div class="panel keybox"><h3>${madeKey.rotated ? 'New key ready: save it now' : 'Agent ready: save its key now'}</h3><p class="muted">This key was made in your browser and is shown only once. Kazvo never sees or stores it. Anyone with it can spend this agent's credits within its limits, never more and never your wallet.</p>
       <pre class="key">${esc(madeKey.env)}</pre><div class="row2"><button data-do="copyenv">Copy</button><button class="ghost" data-do="dlenv">Download .env</button><button class="ghost" data-do="donekey">I saved it</button></div>
-      <p class="muted" style="margin-top:14px">Next: send a little ETH on Robinhood Chain to <span class="code">${esc(madeKey.address)}</span> so the agent can pay gas, then fund it with credits below. Use it with the <a href="/docs#mcp" style="color:inherit">MCP server</a>, <a href="/sdk/buyer.mjs" style="color:inherit">buyer.mjs</a> or <a href="/sdk/agent-example.mjs" style="color:inherit">the example agent</a>.</p></div>` : '';
+      <p class="muted" style="margin-top:14px">${madeKey.rotated ? 'Put it in your agent\'s .env in place of the old one and restart it. ' : ''}Next: send a little ETH on Robinhood Chain to <span class="code">${esc(madeKey.address)}</span> so the agent can pay gas, then fund it with credits below. Use it with the <a href="/docs#mcp" style="color:inherit">MCP server</a>, <a href="/sdk/buyer.mjs" style="color:inherit">buyer.mjs</a> or <a href="/sdk/agent-example.mjs" style="color:inherit">the example agent</a>.</p></div>` : '';
     if (!a || creating) return `${S.mode === 'demo' ? intro() : guide()}${chips}${made}<div class="panel" style="max-width:640px"><h3>${list.length ? 'Another agent' : 'Create an agent'}</h3><p class="muted">Its key can spend within these limits. Only you can change them. Press Make a key and the browser creates a fresh agent wallet for you.</p>
-      ${form('open', input('Name', 'name', list.length ? 'agent ' + (list.length + 1) : 'scout', 'maxlength="40"') + `<label>Agent wallet address<span class="keyrow"><input name="key" id="newkey" value="${esc(pendingKey?.address || (S.mode === 'demo' ? '0x0000000000000000000000000000000000000001' : ''))}" required placeholder="0x…" autocomplete="off" spellcheck="false"><button type="button" class="ghost" data-do="genkey">Make a key</button></span></label>` + (pendingKey?.privateKey ? '<p class="muted warn">A new key is ready. You will see it once, right after the agent is created.</p>' : '') + input('Most it may pay per call, USD', 'per', '0.02') + input('Daily cap, USD', 'day', '1'), 'Create agent')}</div>`;
+      ${tplBox()}${form('open', input('Name', 'name', tpl ? tpl.name : list.length ? 'agent ' + (list.length + 1) : 'scout', 'maxlength="40"') + `<label>Agent wallet address<span class="keyrow"><input name="key" id="newkey" value="${esc(pendingKey?.address || (S.mode === 'demo' ? '0x0000000000000000000000000000000000000001' : ''))}" required placeholder="0x…" autocomplete="off" spellcheck="false"><button type="button" class="ghost" data-do="genkey">Make a key</button></span></label>` + (pendingKey?.privateKey ? '<p class="muted warn">A new key is ready. You will see it once, right after the agent is created.</p>' : '') + input('Most it may pay per call, USD', 'per', tpl ? tplLimits(tpl).per : '0.02') + input('Daily cap, USD', 'day', tpl ? tplLimits(tpl).day : '1') + (tpl ? `<label class="check"><input type="checkbox" name="lock" checked>Only allow these ${tplIds(tpl).length} APIs${S.mode === 'chain' ? ` (${tplIds(tpl).length + 1} more wallet confirmations)` : ''}</label>` : ''), 'Create agent')}</div>`;
     // History and spending for the selected agent.
     const h = S.history || [], name = id => S.services.find(s => s.id === id)?.name || 'Service ' + id;
     const paid = h.filter(c => c.status === 'Delivered'), back = h.filter(c => c.status === 'Refunded'), open = h.filter(c => c.status === 'Open');
@@ -252,11 +282,11 @@ const views = {
     const left = Math.max(0, a.dailyCap - a.spent);
     return `${guide()}${chips}${made}<div class="panels"><div class="panel"><h3>${esc(a.name)}${a.paused ? ' (paused)' : ''}</h3><p class="big">${f(a.balance)}</p>${low ? `<p class="warn">Running low: about ${cheapest ? Math.floor(a.balance / cheapest.price) : 0} cheap calls left. Add credits below.</p>` : ''}<p class="muted">Spent today: ${f(a.spent)} of ${f(a.dailyCap)}, ${f(left)} left</p><progress aria-label="Spent today" max="${a.dailyCap || 1}" value="${a.spent}"></progress>
       <p class="muted" style="margin-top:10px">Agent key <span class="code">${esc(a.agentKey.slice(0, 6) + '…' + a.agentKey.slice(-4))}</span>${S.mode === 'chain' ? ` · <a href="/agent/${a.id}" style="color:inherit">Public page</a>` : ''}</p>
-      <div class="row2"><button data-do="pause" class="${a.paused ? '' : 'ghost'}">${a.paused ? 'Resume agent' : 'Pause agent'}</button><button data-do="stop" class="danger">Emergency stop</button>${cheapest ? `<button data-do="testcall" data-id="${cheapest.id}" class="ghost">Run test call · ${f(cheapest.price)}</button>` : ''}</div>${field('fund', 'Add credits, USD', '5', 'Fund')}${field('withdraw', 'Take credits back, USD', '1', 'Withdraw')}</div>
+      <div class="row2"><button data-do="pause" class="${a.paused ? '' : 'ghost'}">${a.paused ? 'Resume agent' : 'Pause agent'}</button><button data-do="stop" class="danger">Emergency stop</button><button data-do="rotkey" class="ghost">Replace key</button>${cheapest ? `<button data-do="testcall" data-id="${cheapest.id}" class="ghost">Run test call · ${f(cheapest.price)}</button>` : ''}</div>${field('fund', 'Add credits, USD', '5', 'Fund')}${field('withdraw', 'Take credits back, USD', '1', 'Withdraw')}</div>
     <div class="panel"><h3>Spending</h3><div class="stats"><div><b>${h.length}</b><span>calls</span></div><div><b>${f(paid.reduce((t, c) => t + c.price, 0))}</b><span>paid</span></div><div><b>${back.length}</b><span>refunded</span></div><div><b>${open.length}</b><span>waiting</span></div></div>
       ${by.length ? `<h3 style="margin-top:22px;font-size:16px">By service</h3>${by.map(x => `<div class="line"><span>${esc(name(x.id))} <small>${x.n} call${x.n > 1 ? 's' : ''}</small></span><b>${f(x.sum)}</b></div>`).join('')}` : `<p class="muted" style="margin-top:14px">${h.length ? 'Nothing paid yet. Waiting calls show below.' : 'No calls yet. Try Run test call.'}</p>`}
       ${h.length ? `<h3 style="margin-top:22px;font-size:16px">Latest calls</h3>${h.slice(0, 8).map(c => `<div class="line"><span>#${c.id} ${esc(name(c.serviceId))}</span><span class="st ${c.status}">${c.status}</span></div>`).join('')}` : ''}</div>
-    <div class="panel"><h3>Limits</h3>${form('rules', input('Most it may pay per call, USD', 'per', a.perCall / 1e6) + input('Daily cap, USD', 'day', a.dailyCap / 1e6) + `<label class="check"><input type="checkbox" name="allow" ${a.allowlistOnly ? 'checked' : ''}>Only buy from allowed services</label>`, 'Save limits')}${a.allowlistOnly ? `<h3 style="margin-top:26px">Allowed services</h3>${S.services.map(s => `<label class="check" style="margin-top:12px"><input type="checkbox" data-allow="${s.id}" ${a.allowed.includes(s.id) ? 'checked' : ''}>A${s.id} ${esc(s.name)}</label>`).join('')}` : ''}</div></div>${starter(a)}`; },
+    <div class="panel"><h3>Limits</h3>${form('rules', input('Most it may pay per call, USD', 'per', a.perCall / 1e6) + input('Daily cap, USD', 'day', a.dailyCap / 1e6) + `<label class="check"><input type="checkbox" name="allow" ${a.allowlistOnly ? 'checked' : ''}>Only buy from allowed services</label>`, 'Save limits')}${a.allowlistOnly ? `<h3 style="margin-top:26px">Allowed services</h3>${S.services.map(s => `<label class="check" style="margin-top:12px"><input type="checkbox" data-allow="${s.id}" ${a.allowed.includes(s.id) ? 'checked' : ''}>A${s.id} ${esc(s.name)}</label>`).join('')}` : ''}</div>${hookPanel(a)}</div>${starter(a)}`; },
   sell: () => {
     const mine = S.services.filter(s => s.seller === 'you');
     const earned = mine.reduce((t, s) => t + Math.floor(s.volume * 99 / 100), 0), del = mine.reduce((t, s) => t + s.delivered, 0), ref = mine.reduce((t, s) => t + s.refunded, 0);
@@ -295,13 +325,20 @@ function render() {
   keep.forEach(([k, v]) => { const e = document.getElementById(k); if (e) e.value = v; });
 }
 document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'stsvc') { stSvc = e.target.value; return render(); } if (e.target.id === 'stevery') { stEvery = e.target.value; return render(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
+async function doBuy(id) {
+  lastBuy = id; const s = S.services.find(s => s.id === id); precheck(s);
+  const r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}');
+  if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); }
+}
 async function run(fn, done) {
   if (busy) return; busy = true; if (S.mode === 'chain') toast('Confirm in your wallet, then wait for the network.');
+  lastBuy = null;
   try { await fn(); toast(done); } catch (e) {
     // Wallet errors often hide the real reason one or two levels down.
     const m = [e.reason, e.info?.error?.message, e.error?.message, e.shortMessage, e.message].filter(Boolean).join(' · '), k = Object.keys(WHY).find(k => m.includes(k));
     const rejected = e.code === 'ACTION_REJECTED' || /rejected|denied|cancel/i.test(m);
-    toast(k ? WHY[k] : rejected ? 'You cancelled it in your wallet.' : 'That did not go through: ' + m.slice(0, 160), true);
+    const canAllow = k === 'NOT_ALLOWED' && lastBuy && S.account?.allowlistOnly;
+    toast(canAllow ? `${svcName(lastBuy)} is not on this agent's allowlist.` : k ? WHY[k] : rejected ? 'You cancelled it in your wallet.' : 'That did not go through: ' + m.slice(0, 160), true, canAllow ? { do: 'allowbuy', id: lastBuy, label: 'Allow it and buy' } : null);
   }
   busy = false; await draw().catch(e => { console.warn(e); if (api.me) $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Connected, but the network did not answer (' + String(e?.shortMessage || e?.message || e).slice(0, 80) + '). Pull to refresh in a moment.', true); });
 }
@@ -313,6 +350,17 @@ document.onclick = e => {
   if (b.dataset.do === 'hideguide') { try { localStorage.setItem('kazvo-guide-off', '1'); } catch {} return render(); }
   if (b.dataset.pick) { creating = false; api.selectAccount(+b.dataset.pick); return draw().catch(() => toast('Could not read that agent. Try again.', true)); }
   if (b.dataset.do === 'newagent') { creating = true; return render(); }
+  if (b.dataset.tpl) { const t = TEMPLATES.find(t => t.k === b.dataset.tpl); tpl = tpl?.k === t.k ? null : t; return render(); }
+  if (b.dataset.do === 'allowbuy') { $('#toast').textContent = ''; return run(async () => { await api.setAllowed(id, true); S = await api.state(); await doBuy(id); }, S.mode === 'chain' ? 'Allowed and bought. The result is in the Calls tab.' : 'Allowed. Call opened, payment held.'); }
+  if (b.dataset.do === 'rotkey') {
+    if (!S.account || !api.newKey) return;
+    if (!confirm('Make a new key for this agent? The old key stops working as soon as you confirm. Credits, limits and history stay.')) return;
+    const k = api.newKey(), nm = S.account.name;
+    return run(async () => { await api.setRules({ agentKey: k.address }); if (k.privateKey) madeKey = { address: k.address, env: envFor(k, nm), rotated: true }; }, 'New key is live. The old one no longer works.');
+  }
+  if (b.dataset.do === 'hookoff') { if (confirm('Turn off the webhook for this agent?')) saveHook(''); return; }
+  if (b.dataset.do === 'copysecret') { navigator.clipboard?.writeText(hookSecret?.secret || '').then(() => toast('Secret copied.')); return; }
+  if (b.dataset.do === 'donesecret') { hookSecret = null; return render(); }
   if (b.dataset.do === 'genkey') { if (!api.newKey) return; pendingKey = api.newKey(); const el = document.getElementById('newkey'); if (el) el.value = pendingKey.address; return toast(pendingKey.privateKey ? 'New agent key made in your browser. You will see it once, right after the agent is created.' : 'Sandbox address filled in.'); }
   if (b.dataset.do === 'copyenv') { navigator.clipboard?.writeText(madeKey.env).then(() => toast('Copied. Keep it somewhere safe.')); return; }
   if (b.dataset.do === 'dlenv') { const u = URL.createObjectURL(new Blob([madeKey.env], { type: 'text/plain' })); const l = document.createElement('a'); l.href = u; l.download = 'kazvo-agent.env'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); return; }
@@ -337,11 +385,11 @@ document.onclick = e => {
     return run(async () => { if (!a.paused) await api.setRules({ paused: true }); const now = (await api.state()).account; if (now?.balance > 0) await api.withdraw(now.balance); }, 'Agent stopped: paused and emptied. Resume it any time.');
   }
   if (b.dataset.do === 'donekey') { if (confirm('The key will not be shown again. Did you save it?')) { madeKey = null; render(); } return; }
-  if (b.dataset.do === 'testcall') { const s = S.services.find(s => s.id === id); return run(async () => { const r = await api.openCall(id, s.price, s.endpoint, '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } }, S.mode === 'chain' ? 'Test call paid and answered. See the Calls tab.' : 'Test call opened. See the Calls tab.'); }
+  if (b.dataset.do === 'testcall') { const s = S.services.find(s => s.id === id); return run(async () => { lastBuy = id; const r = await api.openCall(id, s.price, s.endpoint, '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } }, S.mode === 'chain' ? 'Test call paid and answered. See the Calls tab.' : 'Test call opened. See the Calls tab.'); }
   if (b.dataset.tab) { tab = b.dataset.tab; history.replaceState(0, '', '#' + tab); scrollTo(0, 0); render(); return refreshSoon(); }
   if (b.id === 'connect' || b.dataset.connect) { if (S.mode === 'chain') return; if (!cfg.market) return toast('Contracts are not deployed yet. Use /deploy first. The demo works without a wallet.', true); return run(async () => { api = await createChain(cfg); remember(true); $('#connect').textContent = api.me.slice(0, 6) + '\u2026' + api.me.slice(-4); toast('Wallet connected. Loading your account…'); }, 'Wallet connected.'); }
   const acts = { setup: [async () => { if (!S.account) await api.openAccount('scout', '0x0000000000000000000000000000000000000001', usd(0.02), usd(1)); await api.mint(usd(10)); await api.fund(usd(5)); }, 'Demo agent ready. Buy any call up to $0.02.'],
-    buy: [async () => { const s = S.services.find(s => s.id === id); precheck(s); const r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}'); if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); } },
+    buy: [() => doBuy(id),
       S.mode === 'chain' ? 'Paid and answered. The result is in the Calls tab.' : 'Call opened. Payment is held. See the Calls tab.'], pause: [() => api.setRules({ paused: !S.account.paused }), S.account?.paused ? 'Agent resumed.' : 'Agent paused.'],
     deliver: [() => api.deliver(id), 'Delivered. Seller paid.'], refund: [() => api.refund(id), 'Refunded to the agent.'], good: [() => api.rate(id, true), 'Rating saved.'], bad: [() => api.rate(id, false), 'Rating saved.'],
     claim: [() => api.claim(), 'Interest collected as credits.'], drip: [() => api.simulateYield(), 'Simulated interest added.'], faucet: [() => api.faucet(), '1,000 test USDG added.'] };
@@ -349,10 +397,12 @@ document.onclick = e => {
 };
 document.onsubmit = e => {
   e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)), a = e.target.dataset.act;
-  const acts = { open: [async () => { const key = d.key.trim(); await api.openAccount(d.name, key, dollars(d.per), dollars(d.day)); if (pendingKey?.privateKey && pendingKey.address.toLowerCase() === key.toLowerCase()) madeKey = { address: pendingKey.address, env: envFor(pendingKey, d.name) }; pendingKey = null; creating = false; }, 'Agent created. Now fund it.'], rules: [() => api.setRules({ perCall: dollars(d.per), dailyCap: dollars(d.day), allowlistOnly: !!d.allow }), 'Limits saved.'],
+  const acts = { open: [async () => { const key = d.key.trim(); await api.openAccount(d.name, key, dollars(d.per), dollars(d.day)); if (pendingKey?.privateKey && pendingKey.address.toLowerCase() === key.toLowerCase()) madeKey = { address: pendingKey.address, env: envFor(pendingKey, d.name) }; pendingKey = null; creating = false;
+      const t = tpl; tpl = null; if (t) { const ids = tplIds(t); stSvc = String(ids[0] || ''); if (d.lock && ids.length) { await api.setRules({ allowlistOnly: true }); for (const i of ids) await api.setAllowed(i, true); } } }, 'Agent created. Now fund it.'], rules: [() => api.setRules({ perCall: dollars(d.per), dailyCap: dollars(d.day), allowlistOnly: !!d.allow }), 'Limits saved.'],
     list: [() => api.listService(d.name, d.url, dollars(d.price), Math.round(+d.win)), 'Service listed.'],
     upd: [() => api.updateService(+e.target.dataset.id, d.url.trim(), dollars(d.price), !!d.active), 'Service updated.'], fund: [() => api.fund(dollars(d.a)), 'Agent funded.'], withdraw: [() => api.withdraw(dollars(d.a)), 'Credits withdrawn.'], mint: [() => api.mint(dollars(d.a)), 'Credits added.'],
     redeem: [() => api.redeem(dollars(d.a)), 'Redeemed to USDG.'], deposit: [() => api.deposit(dollars(d.a)), 'Deposited.'], exit: [() => api.exit(dollars(d.a)), 'Withdrawn from the vault.'] };
+  if (a === 'hook') return saveHook(d.hookurl.trim());
   run(...acts[a]);
 };
 document.onchange = e => { const id = e.target.dataset.allow; if (id) run(() => api.setAllowed(id, e.target.checked), 'Allowlist saved.'); };
