@@ -127,4 +127,6 @@
   const solid = () => top.classList.toggle('on', scrollY > 12);
   addEventListener('scroll', solid, { passive: true }); solid();
   top.classList.add('ready');
+  // Deep-space backdrop, scroll progress and reveal-on-scroll for every page that uses this nav.
+  if (!document.getElementById('space')) { const sp = document.createElement('script'); sp.src = '/space.js'; sp.defer = true; document.head.appendChild(sp); }
 })();
