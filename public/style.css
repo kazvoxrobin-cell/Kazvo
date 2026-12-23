@@ -54,3 +54,19 @@ pre.snip{margin:14px 0 0;white-space:pre-wrap;word-break:break-word;font:12.5px/
 .ii{display:flex;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07)}.ii i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:#555}.ii.ok i{background:#3ddc84}.ii.warn i{background:#ffd166}
 .ii div{flex:1;min-width:0}.ii b{font-weight:500}.ii p{color:#9a9a9a;font-size:14px;margin-top:2px}.ii span{color:#777;font:12px ui-monospace,Menlo,monospace;white-space:nowrap}.ii:not(.new){opacity:.65}
 #connect{white-space:nowrap}
+/* Buy again and packs */
+.panel .fhd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:12px}.panel .fhd .muted{font-size:13px;margin:0}
+.panel .fl{display:grid;gap:8px}
+.panel .fi{display:flex;align-items:center;gap:6px;border:1px solid #262626;border-radius:16px;background:#0b0b0b;padding:4px 6px 4px 4px}
+.panel .fi.pin{border-color:#555}
+.panel .fgo{flex:1;min-width:0;width:auto;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;background:none;border:0;color:#fff;padding:10px 12px;min-height:52px;border-radius:12px;cursor:pointer;box-shadow:none}
+.panel .fgo b{font-weight:500;font-size:15px}.panel .fgo span{font:12px ui-monospace,Menlo,monospace;color:#8a8a8a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.panel .fgo:hover{background:#151515}
+.panel .fpin,.panel .fx{flex:none;width:auto;min-height:36px;min-width:36px;padding:0 12px;border-radius:99px;border:1px solid #2e2e2e;background:none;color:#bdbdbd;font-size:13px;cursor:pointer;box-shadow:none}
+.panel .fi.pin .fpin{background:#fff;color:#000;border-color:#fff}.panel .fx{padding:0;font-size:18px;line-height:1}
+.panel .pk{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.panel .pki{display:flex;flex-direction:column;gap:6px;border:1px solid #262626;border-radius:18px;background:#0b0b0b;padding:16px;margin:0}
+.panel .pki b{font-weight:500;font-size:16px}.panel .pki .muted{font-size:13px;margin:0}.panel .pki .code{margin:2px 0 4px;font-size:11px;color:#8a8a8a}
+.panel .pki .find{margin:4px 0 0;width:100%;min-height:44px}
+.panel .pki footer{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:8px}
+.panel.late{border-color:#555}

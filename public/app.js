@@ -26,10 +26,46 @@ const envFor = (k, name) => `# Kazvo agent "${name}" on Robinhood Chain. Keep th
 const pathOf = u => { try { return new URL(u).pathname; } catch { return ''; } };
 const info = s => cfg.services?.[pathOf(s.endpoint)] || {};
 const bodyFor = s => { const i = info(s).input; if (!i) return '{}'; const v = (document.getElementById('in' + s.id)?.value || '').trim(); if (!v) throw new Error('NEED_INPUT'); return JSON.stringify({ [i.key]: v }); };
-const answerBox = () => { if (!answer) return ''; const s = S.services.find(s => s.id === answer.serviceId); return `<div class="panel"><p class="code">Call #${esc(answer.callId)}</p><h3>${esc(s?.name || 'Service')} answered</h3><pre style="margin:14px 0 0;white-space:pre-wrap;word-break:break-all;font:13px/1.6 ui-monospace,Menlo,monospace">${esc(typeof answer.result === 'string' ? answer.result : JSON.stringify(answer.result, null, 2))}</pre>${answer.tx && cfg.explorer ? `<p class="muted" style="margin-top:12px"><a href="${esc(cfg.explorer)}/tx/${esc(answer.tx)}" target="_blank" rel="noopener">Delivery on the explorer</a></p>` : ''}</div>`; };
+const answerBox = () => { if (!answer) return ''; const s = S.services.find(s => s.id === answer.serviceId); return `<div class="panel"><p class="code">${answer.pack ? 'Last call' : 'Call'} #${esc(answer.callId)}</p><h3>${answer.pack ? esc(answer.pack) + ' finished' : esc(s?.name || 'Service') + ' answered'}</h3><pre style="margin:14px 0 0;white-space:pre-wrap;word-break:break-all;font:13px/1.6 ui-monospace,Menlo,monospace">${esc(typeof answer.result === 'string' ? answer.result : JSON.stringify(answer.result, null, 2))}</pre>${answer.tx && cfg.explorer ? `<p class="muted" style="margin-top:12px"><a href="${esc(cfg.explorer)}/tx/${esc(answer.tx)}" target="_blank" rel="noopener">Delivery on the explorer</a></p>` : ''}</div>`; };
 const ftw = s => s.featured ? (s.featured.by === 'burn' ? 2 : 1) : 0;
 const cards = () => { const l = S.services.filter(s => s.active && (s.name + s.about).toLowerCase().includes(query.toLowerCase())).sort((a, b) => ftw(b) - ftw(a) || a.id - b.id); return l.length ? `<div class="grid">${l.map(s => `<div class="panel svc${s.featured ? ' ft' : ''}"><p class="code">A${s.id}${s.featured ? '<span class="ftag">Featured</span>' : ''}${s.sellerTier ? `<span class="ttag">${esc(s.sellerTier)} seller</span>` : ''}<span class="rep">${s.delivered + s.refunded ? `${s.delivered} delivered, ${s.refunded} late` : 'New'}</span></p><h3><a href="/s/${s.id}" style="color:inherit;text-decoration:none">${esc(s.name)}</a></h3><p class="muted">${esc(info(s).about || cfg.about?.[s.id] || s.about)}</p>${S.mode === 'chain' && info(s).input ? `<input class="find" style="margin:14px 0 0;width:100%;min-height:44px" id="in${s.id}" aria-label="${esc(info(s).input.label)}" placeholder="${esc(info(s).input.placeholder)}">` : ''}${s.good + s.bad ? `<p class="muted">Rated good ${s.good}, bad ${s.bad}</p>` : ''}<footer><span class="price">${f(s.price)}</span><button data-do="buy" data-id="${s.id}">Buy call</button></footer></div>`).join('')}</div>` : query ? empty('No match', 'Try a shorter word.') : empty('No services yet', 'Add the first one in the Sell tab.'); };
 const intro = () => S.mode === 'live' ? `<div class="panel start"><div><h3>Live market on Robinhood Chain</h3><p class="muted">These services and calls are read from the market contract right now. Connect a wallet to create an agent and buy calls with real USDG. Want to practice first? <a href="/app?sandbox=1" style="color:inherit">Open the sandbox</a> with play money.</p></div><button data-connect="1">Connect wallet</button></div>` : S.account?.balance ? '' : S.mode === 'demo' ? `<div class="panel start"><div><h3>Sandbox with play money</h3><p class="muted">Nothing here touches the chain. It runs in your browser so you can learn the flow. ${cfg.market ? '<a href="/app" style="color:inherit">Back to the live market</a>.' : ''}</p></div><button data-do="setup">Set up sandbox agent</button></div>` : `<div class="panel start"><div><h3>${S.account ? 'Fund your agent' : 'Create your agent'}</h3><p class="muted">${S.account ? 'Add credits before it can buy calls.' : 'Give it a key and spending limits.'}</p></div><button data-tab="agent">Open Agent</button></div>`;
+// Buy again: each call's input is remembered in this browser, newest first; Pin keeps one at the top.
+const FKEY = 'kz-favs';
+const favs = () => { try { return JSON.parse(localStorage.getItem(FKEY) || '[]'); } catch { return []; } };
+const setFavs = l => { try { localStorage.setItem(FKEY, JSON.stringify(l.slice(0, 16))); } catch {} };
+const keepFav = (sid, body) => { const all = favs(), old = all.find(x => x.sid === sid && x.body === body); const l = all.filter(x => x !== old); l.push({ sid, body, pin: !!old?.pin, at: Date.now() }); setFavs(l.sort((a, b) => (b.pin - a.pin) || b.at - a.at)); };
+const favsShown = () => favs().filter(x => S.services.some(s => s.id === x.sid && s.active)).slice(0, 6);
+const favLabel = x => { let v = ''; try { v = String(Object.values(JSON.parse(x.body))[0] || ''); } catch {} return !v ? 'no input' : /^0x/.test(v) && v.length > 14 ? v.slice(0, 6) + '\u2026' + v.slice(-4) : v.slice(0, 24); };
+const favBox = () => { if (S.mode === 'live') return ''; const l = favsShown(); if (!l.length) return '';
+  return `<div class="panel fav"><div class="fhd"><h3>Buy again</h3><span class="muted">Saved in this browser</span></div><div class="fl">${l.map((x, i) => { const s = S.services.find(s => s.id === x.sid); return `<div class="fi${x.pin ? ' pin' : ''}"><button class="fgo" data-do="rebuy" data-i="${i}"><b>${esc(s.name)}</b><span>${esc(favLabel(x))} \u00b7 ${f(s.price)}</span></button><button class="fpin" data-do="pinfav" data-i="${i}">${x.pin ? 'Pinned' : 'Pin'}</button><button class="fx" data-do="delfav" data-i="${i}" aria-label="Remove">\u00d7</button></div>`; }).join('')}</div></div>`; };
+// Packs: several APIs that belong together, bought one after another with one tap.
+const PACKS = [
+  { k: 'wallet', name: 'Wallet review', apis: ['Wallet check', 'Wallet activity', 'Approval check'], input: { label: 'Wallet address', placeholder: '0x... wallet' }, about: 'Balances, what it did lately, and which approvals are still open.' },
+  { k: 'token', name: 'Token check', apis: ['Token lookup', 'Token safety'], input: { label: 'Token address', placeholder: '0x... token' }, about: 'Name, supply and decimals, then holders, burns and contract flags.' },
+  { k: 'market', name: 'Market snapshot', apis: ['Chain pulse', 'Stock list', 'Pons new launches'], input: null, about: 'Chain load, every stock token and the newest Pons launches.' }];
+const packSvcs = p => p.apis.map(n => S.services.find(s => s.name === n && s.active));
+const packBox = () => { const l = PACKS.filter(p => packSvcs(p).every(Boolean)); if (!l.length) return '';
+  return `<div class="panel packs"><div class="fhd"><h3>Packs</h3><span class="muted">Several APIs, one tap</span></div><div class="pk">${l.map(p => { const ss = packSvcs(p); return `<form class="pki" data-act="pack" data-k="${p.k}"><b>${esc(p.name)}</b><p class="muted">${esc(p.about)}</p><p class="code">${ss.map(s => esc(s.name)).join(' + ')}</p>${p.input && S.mode === 'chain' ? `<input class="find" name="v" aria-label="${esc(p.input.label)}" placeholder="${esc(p.input.placeholder)}" required>` : ''}<footer><span class="price">${f(ss.reduce((t, s) => t + s.price, 0))}</span><button>Run pack</button></footer></form>`; }).join('')}</div>${S.mode === 'chain' ? '<p class="muted" style="margin-top:10px">Each call in a pack is its own payment, so your wallet asks once per API.</p>' : ''}</div>`; };
+async function runPack(k, v) {
+  const p = PACKS.find(p => p.k === k), ss = packSvcs(p);
+  const bodyOf = s => { const i = info(s).input; if (S.mode !== 'chain' || !i) return '{}'; return JSON.stringify({ [i.key]: p.input ? v : i.placeholder }); };
+  return run(async () => {
+    const a = S.account, tot = ss.reduce((t, s) => t + s.price, 0);
+    ss.forEach(precheck);
+    if (S.mode === 'chain' && a) { if (tot > a.balance) throw new Error('LOW_BALANCE'); if (a.spent + tot > a.dailyCap) throw new Error('OVER_DAILY_CAP'); }
+    const results = {}; let last = null, done = 0;
+    for (const s of ss) {
+      lastBuy = s.id; if (S.mode === 'chain') toast(`${p.name}: call ${done + 1} of ${ss.length}, ${s.name}. Confirm in your wallet.`);
+      const b = bodyOf(s), r = await api.openCall(s.id, s.price, s.endpoint, b); keepFav(s.id, b); done++;
+      if (r?.result !== undefined) { results[s.name] = r.result; last = r; }
+    }
+    if (last) { answer = { callId: last.callId, tx: last.tx, pack: p.name, result: results }; tab = 'calls'; history.replaceState(0, '', '#calls'); }
+  }, `${p.name}: ${ss.length} calls done.`);
+}
+// Calls past their deadline that this wallet can take back.
+const lateMine = () => S.calls.filter(c => c.mine && c.status === 'Open' && Date.now() / 1000 > c.deliverBy);
+const lateBox = () => { const l = lateMine(); if (!l.length) return ''; return `<div class="panel start late"><div><h3>${l.length} late call${l.length > 1 ? 's' : ''}</h3><p class="muted">The sellers missed the deadline. ${f(l.reduce((t, c) => t + c.price, 0))} can go back to the agent${S.mode === 'chain' && l.length > 1 ? ', one wallet confirmation per call' : ''}.</p></div><button data-do="refundall">Refund all</button></div>`; };
 // Calls tab: filter by role and status, by service, search, and download what is shown as CSV.
 const cf = { st: 'all', svc: '', q: '' };
 const callRow = c => { if (answer && String(c.id) === String(answer.callId) && c.status === 'Open') c = { ...c, status: 'Delivered', mine: true }; // the wallet's node can lag a block behind the delivery
@@ -263,7 +299,7 @@ const precheck = s => { const a = S.account; if (S.mode !== 'chain' || !a) retur
   if (a.paused) throw new Error('PAUSED'); if (s.price > a.perCall) throw new Error('OVER_CALL_CAP'); if (s.price > a.balance) throw new Error('LOW_BALANCE');
   if (a.spent + s.price > a.dailyCap) throw new Error('OVER_DAILY_CAP'); if (a.allowlistOnly && !(a.allowed || []).includes(s.id)) throw new Error('NOT_ALLOWED'); };
 const views = {
-  market: () => `${intro()}${guide()}${S.services.length > 1 ? '<p class="muted" style="margin:0 0 10px"><a href="/compare" style="color:inherit">Compare APIs side by side →</a></p>' : ''}<input class="find" id="find" type="search" aria-label="Search services" placeholder="Search services" value="${esc(query)}"><div id="cards">${cards()}</div>`,
+  market: () => `${intro()}${guide()}${favBox()}${packBox()}${S.services.length > 1 ? '<p class="muted" style="margin:0 0 10px"><a href="/compare" style="color:inherit">Compare APIs side by side →</a></p>' : ''}<input class="find" id="find" type="search" aria-label="Search services" placeholder="Search services" value="${esc(query)}"><div id="cards">${cards()}</div>`,
   agent: () => {
     const a = S.account, list = S.accounts || (a ? [{ id: a.id, name: a.name, balance: a.balance, paused: a.paused }] : []);
     // Switcher: every agent this wallet owns, plus a new one.
@@ -301,7 +337,7 @@ const views = {
       <div class="panels"><div class="panel"><h3>List a service</h3><p class="muted">You keep 99% of every delivered call.</p>${form('list', input('Name', 'name', '', 'maxlength="60" placeholder="Page to text"') + input('Endpoint URL', 'url', '', 'type="url" placeholder="https://"') + input('Price per call, USD', 'price', '0.01') + input('Deliver within, seconds', 'win', '120', 'inputmode="numeric"'), 'List service')}<div class="row2"><button class="ghost" data-do="epcheck" type="button">Test endpoint first</button></div><div id="epcheck"></div></div>
       <div class="panel"><h3>${mine.length ? 'Selling tips' : 'Your services'}</h3><p class="muted" style="margin-top:6px">${mine.length ? 'Deliver before the deadline: a late call is refunded and lowers your rank. Wrap your endpoint with seller.mjs and it records each delivery on-chain for you.' : 'Services you list will show up here with their sales, rank, stake and deposit, and you can change the price or switch them off.'} <a href="/sell" style="color:inherit">Seller guide</a></p></div></div>`; },
   credits: () => `<div class="panels"><div class="panel"><h3>Convert</h3><p class="muted">1 USDG makes 1 credit, both ways, no fee.</p>${S.mode === 'chain' && cfg.testnet ? '<button data-do="faucet" class="ghost" style="margin-top:16px">Get 1,000 test USDG</button>' : ''}${field('mint', 'USDG to credits', '10', 'Convert')}${field('redeem', 'Credits to USDG', '1', 'Redeem')}</div>${S.mode === 'chain' && !S.vault ? '<div class="panel"><h3>Vault</h3><p class="muted">The vault is not live yet. Credits and the market work without it.</p></div>' : `<div class="panel"><h3>Vault</h3><p class="big">${f(S.principal)}</p><p class="muted">Interest ready: ${f(S.earned)}. Interest here is simulated, and a real strategy can lose money.</p><div class="row" style="margin-top:18px"><button data-do="claim" ${S.earned ? '' : 'disabled'}>Collect as credits</button><button data-do="drip" class="ghost" ${S.principal ? '' : 'disabled'}>Simulate 1%</button></div>${field('deposit', 'Deposit USDG', '100', 'Deposit')}${field('exit', 'Withdraw USDG', '100', 'Withdraw')}</div>`}</div>`,
-  calls: () => answerBox() + (S.calls.length ? callBar() + `<div id="clist">${callList()}</div>` : empty('No calls yet', S.mode === 'live' ? 'Calls bought on the market will show up here.' : 'Calls your agent buys will show up here.', '<button data-tab="market">Browse services</button>'))
+  calls: () => lateBox() + answerBox() + (S.calls.length ? callBar() + `<div id="clist">${callList()}</div>` : empty('No calls yet', S.mode === 'live' ? 'Calls bought on the market will show up here.' : 'Calls your agent buys will show up here.', '<button data-tab="market">Browse services</button>'))
 };
 // draw() reads fresh state and renders. Switching tabs only renders the state already loaded, so it is
 // instant; the data refreshes quietly in the background when it is older than 15 seconds.
@@ -325,9 +361,10 @@ function render() {
   keep.forEach(([k, v]) => { const e = document.getElementById(k); if (e) e.value = v; });
 }
 document.oninput = e => { if (e.target.id === 'find') { query = e.target.value; $('#cards').innerHTML = cards(); } if (e.target.id === 'stsvc') { stSvc = e.target.value; return render(); } if (e.target.id === 'stevery') { stEvery = e.target.value; return render(); } if (e.target.id === 'cfind' || e.target.id === 'csvc') { cf[e.target.id === 'cfind' ? 'q' : 'svc'] = e.target.value; $('#clist').innerHTML = callList(); } };
-async function doBuy(id) {
+async function doBuy(id, body) {
   lastBuy = id; const s = S.services.find(s => s.id === id); precheck(s);
-  const r = await api.openCall(id, s.price, s.endpoint, S.mode === 'chain' ? bodyFor(s) : '{}');
+  const b = body ?? (S.mode === 'chain' ? bodyFor(s) : '{}');
+  const r = await api.openCall(id, s.price, s.endpoint, b); keepFav(id, b);
   if (r?.result !== undefined) { answer = { ...r, serviceId: id }; tab = 'calls'; history.replaceState(0, '', '#calls'); }
 }
 async function run(fn, done) {
@@ -361,6 +398,9 @@ document.onclick = e => {
   if (b.dataset.do === 'hookoff') { if (confirm('Turn off the webhook for this agent?')) saveHook(''); return; }
   if (b.dataset.do === 'copysecret') { navigator.clipboard?.writeText(hookSecret?.secret || '').then(() => toast('Secret copied.')); return; }
   if (b.dataset.do === 'donesecret') { hookSecret = null; return render(); }
+  if (b.dataset.do === 'rebuy') { const x = favsShown()[+b.dataset.i]; if (!x) return; return run(() => doBuy(x.sid, x.body), S.mode === 'chain' ? 'Bought again. The result is in the Calls tab.' : 'Call opened, payment held.'); }
+  if (b.dataset.do === 'pinfav' || b.dataset.do === 'delfav') { const x = favsShown()[+b.dataset.i]; if (!x) return; const all = favs(), i = all.findIndex(y => y.sid === x.sid && y.body === x.body); if (i < 0) return; if (b.dataset.do === 'delfav') all.splice(i, 1); else all[i].pin = !all[i].pin; setFavs(all.sort((a, c) => (c.pin - a.pin) || c.at - a.at)); return render(); }
+  if (b.dataset.do === 'refundall') { const l = lateMine(); if (!l.length) return; return run(async () => { let k = 0; for (const c of l) { if (S.mode === 'chain') toast(`Refund ${++k} of ${l.length}: call #${c.id}. Confirm in your wallet.`); await api.refund(c.id); } }, `${l.length} call${l.length > 1 ? 's' : ''} refunded to the agent.`); }
   if (b.dataset.do === 'genkey') { if (!api.newKey) return; pendingKey = api.newKey(); const el = document.getElementById('newkey'); if (el) el.value = pendingKey.address; return toast(pendingKey.privateKey ? 'New agent key made in your browser. You will see it once, right after the agent is created.' : 'Sandbox address filled in.'); }
   if (b.dataset.do === 'copyenv') { navigator.clipboard?.writeText(madeKey.env).then(() => toast('Copied. Keep it somewhere safe.')); return; }
   if (b.dataset.do === 'dlenv') { const u = URL.createObjectURL(new Blob([madeKey.env], { type: 'text/plain' })); const l = document.createElement('a'); l.href = u; l.download = 'kazvo-agent.env'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); return; }
@@ -403,6 +443,7 @@ document.onsubmit = e => {
     upd: [() => api.updateService(+e.target.dataset.id, d.url.trim(), dollars(d.price), !!d.active), 'Service updated.'], fund: [() => api.fund(dollars(d.a)), 'Agent funded.'], withdraw: [() => api.withdraw(dollars(d.a)), 'Credits withdrawn.'], mint: [() => api.mint(dollars(d.a)), 'Credits added.'],
     redeem: [() => api.redeem(dollars(d.a)), 'Redeemed to USDG.'], deposit: [() => api.deposit(dollars(d.a)), 'Deposited.'], exit: [() => api.exit(dollars(d.a)), 'Withdrawn from the vault.'] };
   if (a === 'hook') return saveHook(d.hookurl.trim());
+  if (a === 'pack') return runPack(e.target.dataset.k, (d.v || '').trim());
   run(...acts[a]);
 };
 document.onchange = e => { const id = e.target.dataset.allow; if (id) run(() => api.setAllowed(id, e.target.checked), 'Allowlist saved.'); };
