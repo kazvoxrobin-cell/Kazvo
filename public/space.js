@@ -10,11 +10,19 @@
 #sprog{position:fixed;top:0;left:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,rgba(255,255,255,.25),#fff);z-index:200;pointer-events:none}
 .sv{opacity:0;transform:translateY(28px);transition:opacity .9s cubic-bezier(.2,.8,.2,1),transform .9s cubic-bezier(.2,.8,.2,1);transition-delay:var(--sd,0s)}.sv.in{opacity:1;transform:none}
 nav.toc a.on{color:#fff;border-color:#fff}
-main li code,main p code,main .note code{overflow-wrap:anywhere}`;
+main li code,main p code,main .note code{overflow-wrap:anywhere}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+::selection{background:#fff;color:#000}
+html{scrollbar-width:thin;scrollbar-color:#333 transparent}::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#2a2a2a;border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;z-index:150;opacity:.045;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain 1.2s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+@media(prefers-reduced-motion:reduce){#grain{animation:none}}`;
   document.head.appendChild(st);
   const cv = document.createElement('canvas'); cv.id = 'space'; cv.setAttribute('aria-hidden', 'true');
   const bar = document.createElement('div'); bar.id = 'sprog'; bar.setAttribute('aria-hidden', 'true');
   document.body.prepend(cv); document.body.appendChild(bar);
+  const gr = document.createElement('div'); gr.id = 'grain'; gr.setAttribute('aria-hidden', 'true'); document.body.appendChild(gr);
   const cx = cv.getContext('2d');
   let W = 0, H = 0, dpr = 1;
   const rnd = (a, b) => a + Math.random() * (b - a);
